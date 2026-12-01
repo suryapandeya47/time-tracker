@@ -1,0 +1,16 @@
+{
+  "name": "project-time-tracker",
+  "productName": "Project Time Tracker",
+  "version": "1.0.0",
+  "description": "Always-on-top project time tracker with charge codes",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.2.1"
+  },
+  "allowScripts": {
+    "electron@33.4.11": true
+  }
+}

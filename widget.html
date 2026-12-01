@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Time Tracker</title>
+<style>
+  :root{
+    --panel:rgba(255,255,255,.96); --ink:#1b1f24; --muted:#6b7280; --line:#d9dde3; --chip:#eef2f7;
+    --run:#16a34a; --stop:#dc2626; --direct:#1d4ed8; --indirect:#b45309;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --panel:rgba(23,27,33,.96); --ink:#e6e8eb; --muted:#9aa3ae; --line:#323944; --chip:#262d36; --direct:#4c8dff; --indirect:#e0922f; }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden;user-select:none;
+    font:12px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink)}
+  .shell{position:absolute;inset:4px;display:flex;flex-direction:column;align-items:center;gap:8px}
+  /* the panel background is a drag handle; controls are not */
+  .panel{-webkit-app-region:drag;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:8px;display:flex;flex-direction:column;gap:6px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+  .panel > *{-webkit-app-region:no-drag}
+  .bar{position:absolute;top:0;right:0;display:flex;gap:2px;opacity:0;transition:opacity .15s}
+  .shell:hover .bar{opacity:1}
+  .bar button{width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);
+    cursor:pointer;font-size:12px;line-height:1;padding:0}
+  .bar button:hover{background:var(--chip)}
+
+  .circle{width:132px;height:132px;flex:0 0 auto;border-radius:50%;border:4px solid rgba(255,255,255,.85);
+    background:var(--run);color:#fff;cursor:grab;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    box-shadow:0 6px 18px rgba(0,0,0,.3);font-weight:800;letter-spacing:.05em;touch-action:none;outline:none}
+  .circle:active{cursor:grabbing}
+  .circle:focus-visible{box-shadow:0 0 0 3px #4c8dff,0 6px 18px rgba(0,0,0,.3)}
+  .circle .icon{font-size:30px;line-height:1}
+  .circle .lbl{font-size:15px;margin-top:2px}
+  .circle .time{font-size:16px;font-variant-numeric:tabular-nums;margin-top:4px;font-weight:700;letter-spacing:0}
+  .circle .sub{font-size:10px;opacity:.9;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;letter-spacing:0}
+  body.running .circle{background:var(--stop);animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{box-shadow:0 6px 18px rgba(0,0,0,.3),0 0 0 0 rgba(220,38,38,.5)}50%{box-shadow:0 6px 18px rgba(0,0,0,.3),0 0 0 8px rgba(220,38,38,0)}}
+
+  .seg{display:flex;gap:4px}
+  .seg button{flex:1;font:inherit;font-weight:700;font-size:11px;padding:5px 0;border-radius:7px;cursor:pointer;
+    border:1px solid var(--line);background:var(--chip);color:var(--ink)}
+  .seg button.on[data-c=DIRECT]{background:var(--direct);border-color:var(--direct);color:#fff}
+  .seg button.on[data-c=INDIRECT]{background:var(--indirect);border-color:var(--indirect);color:#fff}
+  body.running .seg{display:none}
+  select{width:100%;font:inherit;padding:4px 5px;border-radius:7px;border:1px solid var(--line);background:var(--chip);color:var(--ink)}
+  .warn{font-size:11px;color:var(--stop);text-align:center;font-weight:700}
+  select.bad{border-color:var(--stop);box-shadow:0 0 0 1px var(--stop)}
+  .circle.blocked{background:#9ca3af;cursor:not-allowed}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="bar">
+    <button id="bOpen" title="Open full tracker &amp; reports">☰</button>
+    <button id="bMin" title="Minimize">–</button>
+    <button id="bQuit" title="Close">✕</button>
+  </div>
+
+  <button class="circle" id="circle" aria-label="Start timer">
+    <span class="icon" id="cIcon">▶</span>
+    <span class="lbl" id="cLbl">START</span>
+    <span class="time" id="cTime" hidden>00:00:00</span>
+    <span class="sub" id="cSub"></span>
+  </button>
+
+  <div class="panel">
+    <div class="seg" id="seg">
+      <button type="button" data-c="DIRECT">DIRECT</button>
+      <button type="button" data-c="INDIRECT">INDIRECT</button>
+    </div>
+    <select id="code" aria-label="Charge code"></select>
+    <select id="proj" aria-label="Project"></select>
+    <div class="warn" id="warn" role="alert" hidden></div>
+  </div>
+</div>
+
+<script>
+// Shares the same saved data as index.html (key timeTracker.v2).
+const KEY = "timeTracker.v2", UI_KEY = "timeTracker.widget";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid = () => crypto.randomUUID();
+const desk = window.desktop || { openTracker(){}, quit(){}, minimize(){}, moveBy(){}, dragEnd(){} };
+
+let data, ui;
+function load(){
+  try { data = JSON.parse(localStorage.getItem(KEY)); } catch { data = null; }
+  if (!data) data = { projects:[], entries:[], codes:[
+    { id:"E10", label:"Sales/Demo Support", type:"INDIRECT", leave:false },
+    { id:"M654-10", label:"10/Preliminary Design", type:"DIRECT", leave:false },
+    { id:"E12", label:"Detail Design/Drawing", type:"INDIRECT", leave:false },
+    { id:"M653-30", label:"30/Detail Design", type:"DIRECT", leave:false },
+    { id:"HOL", label:"Holiday", type:"INDIRECT", leave:true },
+    { id:"VAC", label:"Vacation", type:"INDIRECT", leave:true } ] };
+  try { ui = JSON.parse(localStorage.getItem(UI_KEY)) || {}; } catch { ui = {}; }
+  ui.cat ||= "DIRECT";
+}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(data)); localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch {} }
+function saveUi(){ try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch {} }
+
+// A timer either belongs to a project (p.running) or has no project (data.loose).
+const running = () => data.projects.find(p => p.running) ||
+  (data.loose ? { id:"", name:"Indirect", running:data.loose } : null);
+const codeById = id => data.codes.find(c => c.id === id);
+const isDirect = id => (codeById(id) || {}).type === "DIRECT";
+let flashMsg = "", flashTimer = 0;
+function flash(m){ flashMsg = m; clearTimeout(flashTimer); flashTimer = setTimeout(() => { flashMsg = ""; render(); }, 3000); render(); }
+const projById = id => data.projects.find(p => p.id === id);
+// Timed codes only; HOL / VAC are added as hours in the full tracker.
+const codesFor = cat => data.codes.filter(c => !c.leave && c.type === cat);
+
+function fmt(ms){
+  const s = Math.max(0, Math.floor(ms/1000)), h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return [h,m,x].map(n => String(n).padStart(2,"0")).join(":");
+}
+// "M654-10" -> project named "M654"
+function projectForCode(code){
+  const pre = code.split("-")[0].toUpperCase();
+  return data.projects.find(p => p.name.trim().toUpperCase() === pre);
+}
+
+function render(){
+  const r = running();
+  document.body.classList.toggle("running", !!r);
+  if (r){ ui.cat = (codeById(r.running.code) || {}).type || ui.cat; ui.code = r.running.code; ui.proj = r.id; }
+
+  document.querySelectorAll("#seg button").forEach(b => b.classList.toggle("on", b.dataset.c === ui.cat));
+
+  // codes: while stopped, filtered by category; while running, all timed codes so you can switch
+  const list = r ? data.codes.filter(c => !c.leave) : codesFor(ui.cat);
+  if (!list.some(c => c.id === ui.code)) ui.code = list[0] && list[0].id;
+  $("code").innerHTML = list.length
+    ? list.map(c => `<option value="${esc(c.id)}" ${c.id === ui.code ? "selected" : ""}>${esc(c.id)} · ${esc(c.label)}</option>`).join("")
+    : `<option value="">No ${ui.cat.toLowerCase()} codes</option>`;
+
+  if (!projById(ui.proj)) ui.proj = "";
+  // Direct codes must be booked to a project; indirect (EXX) codes never have one.
+  const needP = isDirect(ui.code);
+  if (!needP) ui.proj = "";
+  $("proj").hidden = !needP;
+  $("proj").innerHTML = (needP
+      ? `<option value="" disabled ${ui.proj ? "" : "selected"}>— Select project (required) —</option>`
+      : `<option value="">— No project —</option>`) +
+    data.projects.map(p => `<option value="${p.id}" ${p.id === ui.proj ? "selected" : ""}>${esc(p.name)} · ${esc(p.number)}</option>`).join("");
+  const blocked = needP && !ui.proj;
+  $("proj").classList.toggle("bad", blocked);
+  $("circle").classList.toggle("blocked", blocked && !r);
+  const warn = flashMsg || (blocked ? (data.projects.length ? "Direct code needs a project" : "Direct code needs a project: add one via ☰") : "");
+  $("warn").textContent = warn; $("warn").hidden = !warn;
+
+  $("cIcon").textContent = r ? "■" : "▶";
+  $("cLbl").textContent = r ? "STOP" : "START";
+  $("cTime").hidden = !r;
+  $("circle").setAttribute("aria-label", r ? "Stop timer" : "Start timer");
+  const p = projById(ui.proj);
+  const sub = (code, proj) => isDirect(code) ? (proj ? `${proj.name} · ${code}` : "Pick a project") : code;
+  $("cSub").textContent = r ? sub(r.running.code, projById(r.id)) : (ui.code ? sub(ui.code, p) : "");
+  saveUi(); tick();
+}
+function tick(){
+  const r = running();
+  if (r) $("cTime").textContent = fmt(Date.now() - r.running.start);
+}
+
+function closeRunning(now){
+  for (const p of data.projects){
+    if (!p.running) continue;
+    if (now - p.running.start >= 1000)
+      data.entries.push({ id:uid(), projectId:p.id, code:p.running.code, start:p.running.start, end:now });
+    p.running = null;
+  }
+  if (data.loose){
+    if (now - data.loose.start >= 1000)
+      data.entries.push({ id:uid(), projectId:null, code:data.loose.code, start:data.loose.start, end:now });
+    data.loose = null;
+  }
+}
+function startTimer(now){
+  const p = isDirect(ui.code) ? projById(ui.proj) : null;   // indirect time is never on a project
+  if (p){ p.code = ui.code; p.running = { start: now, code: ui.code }; }
+  else data.loose = { start: now, code: ui.code };
+}
+function toggle(){
+  load();                                   // pick up any change made in the tracker window
+  const now = Date.now();
+  if (running()){ closeRunning(now); save(); render(); return; }
+  if (!ui.code){ flash("Pick a charge code first"); return; }
+  if (isDirect(ui.code) && !projById(ui.proj)){ flash("Direct code needs a project"); return; }
+  flashMsg = "";
+  closeRunning(now);
+  startTimer(now);
+  save(); render();
+}
+
+// ---- controls ----
+document.querySelectorAll("#seg button").forEach(b => b.onclick = () => {
+  ui.cat = b.dataset.c; ui.code = null; flashMsg = ""; render();
+  if (isDirect(ui.code)){
+    const auto = projectForCode(ui.code);
+    ui.proj = auto ? auto.id : (projById(ui.lastProj) ? ui.lastProj : "");
+    render();
+  }
+});
+$("code").onchange = () => {
+  ui.code = $("code").value;
+  if (isDirect(ui.code)){
+    const auto = projectForCode(ui.code);
+    if (auto) ui.proj = auto.id;
+    else if (!projById(ui.proj) && projById(ui.lastProj)) ui.proj = ui.lastProj;
+  } else ui.proj = "";                       // indirect codes have no project
+  switchRunning();
+};
+$("proj").onchange = () => { ui.proj = ui.lastProj = $("proj").value; switchRunning(); };
+// Changing code / project mid-timer closes the current block and continues on the new one.
+function switchRunning(){
+  const keep = { code: ui.code, proj: ui.proj };
+  load(); Object.assign(ui, keep);
+  const r = running();
+  if (r && isDirect(ui.code) && !projById(ui.proj)){
+    // don't let a running timer move to a direct code without a project
+    ui.code = r.running.code; ui.proj = r.id; ui.cat = (codeById(ui.code) || {}).type || ui.cat;
+    flash("Direct code needs a project"); return;
+  }
+  if (r && (r.running.code !== ui.code || r.id !== ui.proj)){
+    const now = Date.now(); closeRunning(now); startTimer(now);
+    save();
+  } else saveUi();
+  render();
+}
+
+$("bOpen").onclick = () => desk.openTracker();
+$("bMin").onclick = () => desk.minimize();
+$("bQuit").onclick = () => {
+  if (running() && !confirm("A timer is running. It will keep counting while the app is closed. Close anyway?")) return;
+  desk.quit();
+};
+
+// ---- the circle: click = start/stop, drag = move the widget ----
+let drag = null;
+const circle = $("circle");
+circle.addEventListener("pointerdown", e => {
+  if (e.button !== 0) return;
+  drag = { x: e.screenX, y: e.screenY, moved: 0 };
+  circle.setPointerCapture(e.pointerId);
+});
+circle.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const dx = e.screenX - drag.x, dy = e.screenY - drag.y;
+  if (!dx && !dy) return;
+  drag.moved += Math.abs(dx) + Math.abs(dy);
+  if (drag.moved > 4) desk.moveBy(dx, dy);
+  drag.x = e.screenX; drag.y = e.screenY;
+});
+circle.addEventListener("pointerup", e => {
+  if (!drag) return;
+  const wasDrag = drag.moved > 4; drag = null;
+  if (wasDrag) desk.dragEnd(); else toggle();
+});
+circle.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); toggle(); } });
+circle.addEventListener("click", e => e.preventDefault());
+
+// keep in sync with the full tracker window
+window.addEventListener("storage", e => { if (e.key === KEY){ const keep = { ...ui }; load(); ui = { ...ui, cat: keep.cat, code: keep.code, proj: keep.proj }; render(); } });
+setInterval(tick, 1000);
+load(); render();
+</script>
+</body>
+</html>

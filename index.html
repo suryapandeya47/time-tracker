@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Time Tracker</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --panel:#ffffff; --ink:#1b1f24; --muted:#6b7280; --line:#e3e6ea;
+    --accent:#1f6feb; --run:#16a34a; --stop:#dc2626; --chip:#eef2f7;
+    --direct:#1d4ed8; --indirect:#b45309; --leave:#7c3aed;
+    --t-ext:#b45309; --t-optibc:#1d4ed8; --t-opti70:#7c3aed; --t-cov:#0f766e; --t-mcov:#0891b2; --t-jk:#be123c;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#0f1216; --panel:#171b21; --ink:#e6e8eb; --muted:#9aa3ae; --line:#272d35; --chip:#20262e; --accent:#4c8dff; --direct:#6b9bff; --indirect:#f0a54a; --leave:#b18cff; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  h1{font-size:20px;margin:0}
+  .tabs{display:flex;gap:6px}
+  .today{color:var(--muted);font-size:14px}
+  .today b{color:var(--ink);font-variant-numeric:tabular-nums;font-size:18px}
+  .wrap{max-width:1150px;margin:0 auto;padding:20px 16px}
+  .grid{display:grid;grid-template-columns:340px 1fr;gap:20px}
+  @media (max-width:860px){ .grid{grid-template-columns:1fr} }
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  h2{font-size:14px;margin:0 0 12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+  input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+  textarea{resize:vertical;min-height:60px}
+  .row{display:flex;gap:8px;align-items:center}
+  .prefix{padding:9px 10px;border-radius:8px;background:var(--chip);font-family:ui-monospace,Consolas,monospace;white-space:nowrap}
+  .hint{font-size:12px;color:var(--muted);margin-top:4px}
+  .seg{display:flex;gap:6px}
+  .seg button{flex:1}
+  button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:8px;padding:8px 12px}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;width:100%;margin-top:16px;padding:10px}
+  button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+  .toolbar select,.toolbar input{width:auto;flex:1;min-width:140px}
+  .list{display:grid;gap:12px}
+  .proj{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--tc,#999);border-radius:12px;padding:14px}
+  .proj.running{box-shadow:0 0 0 2px var(--run) inset}
+  .tbtn{width:64px;height:64px;border-radius:50%;border:none;color:#fff;font-weight:700;font-size:13px;background:var(--run);display:grid;place-items:center}
+  .proj.running .tbtn{background:var(--stop)}
+  .pname{font-size:18px;font-weight:700}
+  .meta{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0;font-size:12px}
+  .chip{background:var(--chip);border-radius:999px;padding:2px 9px;font-size:12px;white-space:nowrap}
+  .chip.type{color:#fff;background:var(--tc)}
+  .num{font-family:ui-monospace,Consolas,monospace}
+  .desc{color:var(--muted);font-size:13px}
+  .codepick{margin-top:6px;max-width:320px;padding:6px 8px;font-size:13px}
+  .times{text-align:right;font-variant-numeric:tabular-nums}
+  .times .big{font-size:22px;font-weight:700}
+  .times .small{font-size:12px;color:var(--muted)}
+  .actions{margin-top:6px;display:flex;gap:6px;justify-content:flex-end}
+  .actions button{padding:3px 8px;font-size:12px}
+  .empty{color:var(--muted);text-align:center;padding:30px 10px}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--run);margin-right:6px;animation:p 1s infinite}
+  @keyframes p{50%{opacity:.3}}
+  .badge{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;color:#fff;white-space:nowrap}
+  .badge.DIRECT{background:var(--direct)} .badge.INDIRECT{background:var(--indirect)} .badge.NONE{background:var(--muted)}
+  .badge.leave{background:var(--leave)}
+  .codes{display:grid;gap:6px}
+  .coderow{display:flex;gap:8px;align-items:center;font-size:13px}
+  .coderow span.l{flex:1}
+  .coderow button{padding:2px 8px;font-size:12px}
+  /* reports */
+  .period{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+  .period .seg{flex:0 0 auto}
+  .plabel{font-weight:700;font-size:17px;flex:1;min-width:200px;text-align:center}
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+  @media (max-width:700px){ .tiles{grid-template-columns:repeat(2,1fr)} }
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;border-top:4px solid var(--c,var(--accent))}
+  .tile .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .tile .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+  .tile .s{font-size:12px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+  th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;font-weight:600}
+  td.h,th.h{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  tr.grp td{background:var(--chip);font-weight:700}
+  tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+  td.ind{padding-left:24px}
+  .bar{height:6px;border-radius:3px;background:var(--accent);min-width:2px}
+  .tablewrap{overflow-x:auto}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:860px){ .two{grid-template-columns:1fr} }
+  [hidden]{display:none!important}
+  @media (max-width:520px){ .proj{grid-template-columns:auto 1fr} .times{grid-column:1/-1;text-align:left} .actions{justify-content:flex-start} header{padding:12px 16px} }
+</style>
+</head>
+<body>
+<header>
+  <h1>⏱ Project Time Tracker</h1>
+  <div class="tabs">
+    <button id="tabTrack" class="on" type="button">Tracker</button>
+    <button id="tabReport" type="button">Reports</button>
+  </div>
+  <div class="today">Today total: <b id="todayTotal">00:00:00</b></div>
+</header>
+
+<!-- ================= TRACKER ================= -->
+<div class="wrap" id="viewTrack">
+ <div class="grid">
+  <div>
+   <section class="card">
+    <h2>New project</h2>
+    <form id="form" autocomplete="off">
+      <label for="pname">Project name</label>
+      <input id="pname" placeholder="e.g. M654" required>
+      <label for="ptype">Project title</label>
+      <select id="ptype"></select>
+      <div id="variantWrap" style="display:none">
+        <label>Variant</label>
+        <div class="seg">
+          <button type="button" data-v="B">OPTI-B</button>
+          <button type="button" data-v="C" class="on">OPTI-C</button>
+        </div>
+      </div>
+      <label for="pnum">Project number</label>
+      <div class="row">
+        <span class="prefix" id="prefix">EXT-</span>
+        <input id="pnum" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="1001" required>
+      </div>
+      <div class="hint" id="numHint">Suggested next number</div>
+      <label for="pdesc">Short description</label>
+      <textarea id="pdesc" maxlength="200" placeholder="What is this work about?"></textarea>
+      <button class="primary" type="submit">Add project</button>
+    </form>
+   </section>
+
+   <section class="card">
+    <h2>Add time manually (HOL / VAC / corrections)</h2>
+    <form id="manForm" autocomplete="off">
+      <label for="mDate">Date</label>
+      <input id="mDate" type="date" required>
+      <label for="mCode">Charge code</label>
+      <select id="mCode"></select>
+      <div id="mProjWrap">
+        <label for="mProj">Project</label>
+        <select id="mProj"></select>
+      </div>
+      <label for="mHours">Hours</label>
+      <input id="mHours" type="number" min="0.25" max="24" step="0.25" value="8" required>
+      <button class="primary" type="submit">Add hours</button>
+    </form>
+   </section>
+
+   <section class="card">
+    <h2>Charge codes</h2>
+    <div class="codes" id="codeList"></div>
+    <form id="codeForm" autocomplete="off">
+      <label for="cId">Code</label>
+      <input id="cId" placeholder="e.g. M655-20" required>
+      <label for="cLabel">Description</label>
+      <input id="cLabel" placeholder="e.g. Testing" required>
+      <label for="cType">Type</label>
+      <select id="cType"><option value="DIRECT">DIRECT</option><option value="INDIRECT">INDIRECT</option></select>
+      <div class="hint">Direct codes are booked to a project. Indirect (EXX) codes have no project.</div>
+      <label class="row" style="font-weight:400"><input id="cLeave" type="checkbox" style="width:auto"> Leave code (e.g. HOL / VAC: added as hours, not timed)</label>
+      <button class="primary" type="submit">Add code</button>
+    </form>
+   </section>
+  </div>
+
+  <section>
+    <div class="toolbar">
+      <select id="filter"><option value="">All titles</option></select>
+      <input id="search" placeholder="Search name / number / description">
+    </div>
+    <div class="list" id="list"></div>
+  </section>
+ </div>
+</div>
+
+<!-- ================= REPORTS ================= -->
+<div class="wrap" id="viewReport" hidden>
+  <div class="period">
+    <div class="seg" id="periodSeg">
+      <button type="button" data-p="day">Day</button>
+      <button type="button" data-p="week" class="on">Week</button>
+      <button type="button" data-p="month">Month</button>
+    </div>
+    <button type="button" id="prevP">◀</button>
+    <div class="plabel" id="pLabel"></div>
+    <button type="button" id="nextP">▶</button>
+    <button type="button" id="todayP">Today</button>
+    <button type="button" id="exportRep">Export CSV</button>
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="two">
+    <section class="card">
+      <h2>1 · Time spent on each project</h2>
+      <div class="tablewrap"><table id="tProj"></table></div>
+    </section>
+    <section class="card">
+      <h2>Hours by charge code</h2>
+      <div class="tablewrap"><table id="tCode"></table></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>2 · Project × charge code (direct &amp; indirect)</h2>
+    <div class="tablewrap"><table id="tMatrix"></table></div>
+  </section>
+
+  <section class="card" id="dailyCard">
+    <h2>Daily breakdown</h2>
+    <div class="tablewrap"><table id="tDaily"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Entries in this period</h2>
+    <div class="tablewrap"><table id="tEntries"></table></div>
+  </section>
+</div>
+
+<script>
+// ---------- config ----------
+const TYPES = {
+  "Extruder":  { prefix: v => "EXT-",       start: 1001, color: "var(--t-ext)" },
+  "OPTI-B/C":  { prefix: v => `OPTI-${v}-`, start: 1001, color: "var(--t-optibc)" },
+  "OPTI-70":   { prefix: v => "OPTI-70-",   start: 7001, color: "var(--t-opti70)" },
+  "COV":       { prefix: v => "COV-",       start: 2001, color: "var(--t-cov)" },
+  "Mini COV":  { prefix: v => "MCOV-",      start: 3001, color: "var(--t-mcov)" },
+  "JET Knife": { prefix: v => "JK-",        start: 5001, color: "var(--t-jk)" },
+};
+const DEFAULT_CODES = [
+  { id:"E10",     label:"Sales/Demo Support",    type:"INDIRECT", leave:false },
+  { id:"M654-10", label:"10/Preliminary Design", type:"DIRECT",   leave:false },
+  { id:"E12",     label:"Detail Design/Drawing", type:"INDIRECT", leave:false },
+  { id:"M653-30", label:"30/Detail Design",      type:"DIRECT",   leave:false },
+  { id:"HOL",     label:"Holiday",               type:"INDIRECT", leave:true  },
+  { id:"VAC",     label:"Vacation",              type:"INDIRECT", leave:true  },
+];
+const KEY = "timeTracker.v2", OLD_KEY = "timeTracker.v1";
+const HOUR = 3600000, DAY = 86400000;
+
+// ---------- storage ----------
+// data = { projects:[{id,name,type,number,desc,code,running:{start,code}|null}],
+//          codes:[{id,label,type,leave}], entries:[{id,projectId|null,code|null,start,end,manual}] }
+let data = load();
+function uid(){ return (crypto.randomUUID ? crypto.randomUUID() : Date.now()+"-"+Math.random().toString(36).slice(2)); }
+function load(){
+  try {
+    const v2 = JSON.parse(localStorage.getItem(KEY));
+    if (v2) return v2;
+    const v1 = JSON.parse(localStorage.getItem(OLD_KEY));
+    if (Array.isArray(v1)) {           // migrate from first version
+      const d = { projects:[], codes: structuredClone(DEFAULT_CODES), entries:[] };
+      for (const p of v1) {
+        d.projects.push({ id:p.id, name:p.name, type:p.type, number:p.number, desc:p.desc, code:null,
+                          running: p.running ? { start:p.running, code:null } : null });
+        for (const s of p.sessions) d.entries.push({ id:uid(), projectId:p.id, code:null, start:s.start, end:s.end });
+      }
+      return d;
+    }
+  } catch {}
+  return { projects:[], codes: structuredClone(DEFAULT_CODES), entries:[] };
+}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {} }
+
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const codeById = id => data.codes.find(c => c.id === id);
+const projById = id => data.projects.find(p => p.id === id);
+function fmt(ms){
+  const s = Math.floor(ms/1000), h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return [h,m,x].map(n => String(n).padStart(2,"0")).join(":");
+}
+const hrs = ms => (ms/HOUR).toFixed(2);
+function codeText(id){ if (!id) return "Unassigned"; const c = codeById(id); return c ? `${c.id} - ${c.label}` : id; }
+function codeType(id){ const c = codeById(id); return c ? c.type : "NONE"; }
+function badge(id){
+  const c = codeById(id);
+  if (!c) return `<span class="badge NONE">—</span>`;
+  return `<span class="badge ${c.type}">${c.type}</span>` + (c.leave ? ` <span class="badge leave">LEAVE</span>` : "");
+}
+function sod(t){ const d = new Date(t); d.setHours(0,0,0,0); return d.getTime(); }
+function ymd(t){ const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
+
+// All time, including timers that are running right now.
+function allEntries(){
+  const now = Date.now();
+  const live = data.projects.filter(p => p.running).map(p => ({ id:"live-"+p.id, projectId:p.id, code:p.running.code, start:p.running.start, end:now, live:true }));
+  // data.loose = a widget timer running with no project selected
+  if (data.loose) live.push({ id:"live-loose", projectId:null, code:data.loose.code, start:data.loose.start, end:now, live:true });
+  return [...data.entries, ...live];
+}
+const overlap = (e, a, b) => Math.max(0, Math.min(e.end, b) - Math.max(e.start, a));
+
+// ================= TRACKER =================
+let variant = "C";
+const typeSel = $("ptype"), filterSel = $("filter");
+for (const t of Object.keys(TYPES)){ typeSel.add(new Option(t,t)); filterSel.add(new Option(t,t)); }
+
+function currentPrefix(){ return TYPES[typeSel.value].prefix(variant); }
+function suggestNumber(){
+  const prefix = currentPrefix();
+  const used = data.projects.filter(p => p.number.startsWith(prefix)).map(p => +p.number.slice(prefix.length)).filter(n => !isNaN(n));
+  return used.length ? Math.max(...used) + 1 : TYPES[typeSel.value].start;
+}
+function refreshForm(){
+  $("variantWrap").style.display = typeSel.value === "OPTI-B/C" ? "" : "none";
+  $("prefix").textContent = currentPrefix();
+  const n = String(suggestNumber()).padStart(4,"0");
+  $("pnum").value = n;
+  $("numHint").textContent = `Suggested next number: ${currentPrefix()}${n}`;
+}
+typeSel.onchange = refreshForm;
+document.querySelectorAll("#variantWrap button").forEach(b => b.onclick = () => {
+  variant = b.dataset.v;
+  document.querySelectorAll("#variantWrap button").forEach(x => x.classList.toggle("on", x === b));
+  refreshForm();
+});
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const digits = $("pnum").value.trim();
+  if (!/^\d{4}$/.test(digits)) { alert("Project number must be 4 digits."); return; }
+  const number = currentPrefix() + digits;
+  if (data.projects.some(p => p.number === number)) { alert(number + " already exists."); return; }
+  const firstCode = data.codes.find(c => c.type === "DIRECT");
+  data.projects.unshift({ id:uid(), name:$("pname").value.trim(), type:typeSel.value, number,
+    desc:$("pdesc").value.trim(), code: firstCode ? firstCode.id : null, running:null });
+  save(); $("pname").value = ""; $("pdesc").value = ""; refreshAll();
+};
+
+function stopProject(p, now){
+  if (!p.running) return;
+  if (now - p.running.start >= 1000)
+    data.entries.push({ id:uid(), projectId:p.id, code:p.running.code, start:p.running.start, end:now });
+  p.running = null;
+}
+function stopLoose(now){
+  if (!data.loose) return;
+  if (now - data.loose.start >= 1000)
+    data.entries.push({ id:uid(), projectId:null, code:data.loose.code, start:data.loose.start, end:now });
+  data.loose = null;
+}
+function toggle(id){
+  const now = Date.now();
+  stopLoose(now);                        // only one timer runs at a time
+  for (const p of data.projects){
+    if (p.id === id){
+      if (p.running) stopProject(p, now);
+      else {
+        if (!isDirectCode(p.code)) { alert("Pick a direct charge code for this project first."); return; }
+        p.running = { start:now, code:p.code };
+      }
+    } else stopProject(p, now);          // only one timer runs at a time
+  }
+  save(); renderList();
+}
+function setCode(id, code){
+  const p = projById(id);
+  p.code = code;
+  if (p.running && p.running.code !== code){   // switching code mid-timer splits the session
+    const now = Date.now(); stopProject(p, now); p.running = { start:now, code };
+  }
+  save(); renderList();
+}
+function editDesc(id){
+  const p = projById(id);
+  const d = prompt("Short description for " + p.name, p.desc);
+  if (d !== null){ p.desc = d.trim().slice(0,200); save(); renderList(); }
+}
+function removeProj(id){
+  const p = projById(id);
+  const n = data.entries.filter(e => e.projectId === id).length;
+  if (confirm(`Delete project ${p.name} (${p.number}) and its ${n} time entries?`)){
+    data.projects = data.projects.filter(x => x.id !== id);
+    data.entries = data.entries.filter(e => e.projectId !== id);
+    save(); refreshAll();
+  }
+}
+
+const isDirectCode = id => (codeById(id) || {}).type === "DIRECT";
+// directOnly: project cards only offer direct codes (indirect EXX codes have no project)
+function codeOptions(selected, directOnly){
+  return data.codes.filter(c => !directOnly || c.type === "DIRECT")
+    .map(c => `<option value="${esc(c.id)}" ${c.id === selected ? "selected" : ""}>${esc(c.id)} - ${esc(c.label)} (${c.type === "DIRECT" ? "D" : "I"})</option>`).join("");
+}
+
+function renderList(){
+  const f = filterSel.value, q = $("search").value.toLowerCase();
+  const shown = data.projects.filter(p => (!f || p.type === f) &&
+    (!q || (p.name+" "+p.number+" "+p.desc).toLowerCase().includes(q)));
+  $("list").innerHTML = shown.length ? shown.map(p => `
+    <article class="proj ${p.running ? "running" : ""}" style="--tc:${TYPES[p.type].color}">
+      <button class="tbtn" onclick="toggle('${p.id}')" aria-label="${p.running ? "Stop" : "Start"} ${esc(p.name)}">${p.running ? "■ STOP" : "▶ START"}</button>
+      <div>
+        <div class="pname">${p.running ? '<span class="dot"></span>' : ""}${esc(p.name)}</div>
+        <div class="meta"><span class="chip type">${esc(p.type)}</span><span class="chip num">${esc(p.number)}</span></div>
+        <div class="desc">${esc(p.desc) || "<i>No description</i>"}</div>
+        <select class="codepick" onchange="setCode('${p.id}', this.value)" aria-label="Charge code for ${esc(p.name)}">
+          ${isDirectCode(p.code) ? "" : '<option value="" selected disabled>Pick direct code…</option>'}${codeOptions(p.code, true)}
+        </select>
+      </div>
+      <div class="times">
+        <div class="big" data-today="${p.id}">00:00:00</div>
+        <div class="small">today · total <span data-total="${p.id}">00:00:00</span></div>
+        <div class="actions">
+          <button onclick="editDesc('${p.id}')">Edit</button>
+          <button onclick="removeProj('${p.id}')">Delete</button>
+        </div>
+      </div>
+    </article>`).join("")
+    : `<div class="empty">${data.projects.length ? "No projects match the filter." : "No projects yet. Add one on the left to start tracking."}</div>`;
+  tick();
+}
+function tick(){
+  const t0 = sod(Date.now()), t1 = t0 + DAY;
+  const today = {}, total = {}; let day = 0;
+  for (const e of allEntries()){
+    const d = overlap(e, t0, t1); day += d;
+    if (e.projectId){ today[e.projectId] = (today[e.projectId]||0) + d; total[e.projectId] = (total[e.projectId]||0) + (e.end - e.start); }
+  }
+  document.querySelectorAll("[data-today]").forEach(el => el.textContent = fmt(today[el.dataset.today]||0));
+  document.querySelectorAll("[data-total]").forEach(el => el.textContent = fmt(total[el.dataset.total]||0));
+  $("todayTotal").textContent = fmt(day);
+}
+filterSel.onchange = renderList;
+$("search").oninput = renderList;
+
+// ---------- manual entries ----------
+function refreshManual(){
+  const cur = $("mCode").value;
+  $("mCode").innerHTML = codeOptions(cur || "HOL", false);
+  const curP = $("mProj").value;
+  $("mProj").innerHTML = data.projects.map(p => `<option value="${p.id}" ${p.id===curP?"selected":""}>${esc(p.name)} · ${esc(p.number)}</option>`).join("");
+  const c = codeById($("mCode").value);
+  $("mProjWrap").hidden = !c || c.type !== "DIRECT";
+}
+$("mCode").onchange = refreshManual;
+$("mDate").value = ymd(Date.now());
+$("manForm").onsubmit = e => {
+  e.preventDefault();
+  const c = codeById($("mCode").value);
+  const h = parseFloat($("mHours").value);
+  if (!c || !(h > 0)) return;
+  let projectId = null;
+  if (c.type === "DIRECT"){                 // only direct codes are booked to a project
+    projectId = $("mProj").value;
+    if (!projectId){ alert("Direct codes need a project. Add a project first."); return; }
+  }
+  const [y,m,d] = $("mDate").value.split("-").map(Number);
+  const start = new Date(y, m-1, d, 8, 0, 0).getTime();   // booked from 08:00 on that day
+  data.entries.push({ id:uid(), projectId, code:c.id, start, end:start + h*HOUR, manual:true });
+  save(); tick(); alert(`Added ${h} h on ${$("mDate").value} to ${c.id}.`);
+};
+
+// ---------- charge codes ----------
+function renderCodes(){
+  $("codeList").innerHTML = data.codes.map(c => `
+    <div class="coderow"><span class="l"><b>${esc(c.id)}</b> - ${esc(c.label)}</span>${badge(c.id)}
+      <button onclick="removeCode('${esc(c.id)}')" aria-label="Remove ${esc(c.id)}">✕</button></div>`).join("");
+}
+function removeCode(id){
+  const used = data.entries.some(e => e.code === id) || data.projects.some(p => p.running && p.running.code === id) || (data.loose && data.loose.code === id);
+  if (used){ alert(`${id} has time booked to it, so it can't be removed.`); return; }
+  if (!confirm(`Remove charge code ${id}?`)) return;
+  data.codes = data.codes.filter(c => c.id !== id);
+  data.projects.forEach(p => { if (p.code === id) p.code = null; });
+  save(); refreshAll();
+}
+$("codeForm").onsubmit = e => {
+  e.preventDefault();
+  const id = $("cId").value.trim().toUpperCase();
+  if (codeById(id)){ alert(id + " already exists."); return; }
+  data.codes.push({ id, label:$("cLabel").value.trim(), type:$("cType").value, leave:$("cLeave").checked });
+  $("cId").value = ""; $("cLabel").value = ""; $("cLeave").checked = false;
+  save(); refreshAll();
+};
+
+// ================= REPORTS =================
+let period = "week", anchor = Date.now();
+function range(){
+  const d = new Date(sod(anchor));
+  if (period === "day") return [d.getTime(), d.getTime() + DAY];
+  if (period === "week"){
+    const dow = (d.getDay() + 6) % 7;                // Monday = 0
+    const a = new Date(d.getFullYear(), d.getMonth(), d.getDate() - dow);
+    return [a.getTime(), new Date(a.getFullYear(), a.getMonth(), a.getDate() + 7).getTime()];
+  }
+  const a = new Date(d.getFullYear(), d.getMonth(), 1);
+  return [a.getTime(), new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime()];
+}
+function shift(n){
+  const d = new Date(anchor);
+  if (period === "day") d.setDate(d.getDate() + n);
+  else if (period === "week") d.setDate(d.getDate() + 7*n);
+  else d.setMonth(d.getMonth() + n, 1);
+  anchor = d.getTime(); renderReport();
+}
+function periodLabel([a,b]){
+  const o = { day:"numeric", month:"short", year:"numeric" };
+  if (period === "day") return new Date(a).toLocaleDateString(undefined, { weekday:"long", ...o });
+  if (period === "week") return `Week of ${new Date(a).toLocaleDateString(undefined,o)} – ${new Date(b - 1).toLocaleDateString(undefined,o)}`;
+  return new Date(a).toLocaleDateString(undefined, { month:"long", year:"numeric" });
+}
+function projName(id){ const p = projById(id); return p ? `${esc(p.name)} <span class="chip num">${esc(p.number)}</span>` : "Indirect (no project)"; }
+function projText(id){ const p = projById(id); return p ? `${p.name} (${p.number})` : "Indirect (no project)"; }
+
+function computeReport(){
+  const [a,b] = range();
+  const rows = [];                                   // {projectId, code, ms}
+  const byProj = {}, byCode = {}, matrix = {}, inPeriod = [];
+  let total = 0, direct = 0, indirect = 0, leave = 0;
+  for (const e of allEntries()){
+    const ms = overlap(e, a, b); if (!ms) continue;
+    inPeriod.push({ ...e, ms });
+    const pk = e.projectId || "", ck = e.code || "";
+    total += ms;
+    byProj[pk] = (byProj[pk]||0) + ms;
+    byCode[ck] = (byCode[ck]||0) + ms;
+    (matrix[pk] ||= {})[ck] = (matrix[pk][ck]||0) + ms;
+    const c = codeById(e.code);
+    if (c && c.leave) leave += ms;
+    if (c && c.type === "DIRECT") direct += ms; else indirect += ms;
+  }
+  return { a, b, total, direct, indirect, leave, byProj, byCode, matrix, inPeriod };
+}
+
+function renderReport(){
+  const R = computeReport();
+  $("pLabel").textContent = periodLabel([R.a, R.b]);
+  const pct = ms => R.total ? Math.round(ms / R.total * 100) + "%" : "0%";
+
+  $("tiles").innerHTML = [
+    ["Total hours", R.total, "var(--accent)", "all codes"],
+    ["Direct", R.direct, "var(--direct)", pct(R.direct) + " of total"],
+    ["Indirect", R.indirect, "var(--indirect)", pct(R.indirect) + " of total (incl. leave)"],
+    ["Leave (HOL/VAC)", R.leave, "var(--leave)", pct(R.leave) + " of total"],
+  ].map(([k,ms,c,s]) => `<div class="tile" style="--c:${c}"><div class="k">${k}</div><div class="v">${hrs(ms)} h</div><div class="s">${s}</div></div>`).join("");
+
+  // 1. per project
+  const projKeys = Object.keys(R.byProj).sort((x,y) => R.byProj[y] - R.byProj[x]);
+  const max = Math.max(1, ...Object.values(R.byProj));
+  $("tProj").innerHTML = projKeys.length ? `<tr><th>Project</th><th class="h">Hours</th><th class="h">hh:mm:ss</th><th style="width:30%"></th></tr>` +
+    projKeys.map(k => `<tr><td>${projName(k)}</td><td class="h">${hrs(R.byProj[k])}</td><td class="h">${fmt(R.byProj[k])}</td>
+      <td><div class="bar" style="width:${R.byProj[k]/max*100}%"></div></td></tr>`).join("") +
+    `<tr class="tot"><td>Total</td><td class="h">${hrs(R.total)}</td><td class="h">${fmt(R.total)}</td><td></td></tr>`
+    : `<tr><td class="empty">No time tracked in this period.</td></tr>`;
+
+  // per code
+  const codeKeys = Object.keys(R.byCode).sort((x,y) => R.byCode[y] - R.byCode[x]);
+  $("tCode").innerHTML = codeKeys.length ? `<tr><th>Code</th><th>Type</th><th class="h">Hours</th></tr>` +
+    codeKeys.map(k => `<tr><td>${esc(codeText(k))}</td><td>${badge(k)}</td><td class="h">${hrs(R.byCode[k])}</td></tr>`).join("") +
+    `<tr class="tot"><td>Total</td><td></td><td class="h">${hrs(R.total)}</td></tr>`
+    : `<tr><td class="empty">No time tracked in this period.</td></tr>`;
+
+  // 2. project x code
+  $("tMatrix").innerHTML = projKeys.length ? `<tr><th>Project / charge code</th><th>Type</th><th class="h">Direct h</th><th class="h">Indirect h</th><th class="h">Total h</th></tr>` +
+    projKeys.map(pk => {
+      const codes = R.matrix[pk];
+      let d = 0, i = 0;
+      const lines = Object.keys(codes).sort((x,y) => codes[y] - codes[x]).map(ck => {
+        const ms = codes[ck], isD = codeType(ck) === "DIRECT";
+        if (isD) d += ms; else i += ms;
+        return `<tr><td class="ind">${esc(codeText(ck))}</td><td>${badge(ck)}</td>
+          <td class="h">${isD ? hrs(ms) : ""}</td><td class="h">${isD ? "" : hrs(ms)}</td><td class="h">${hrs(ms)}</td></tr>`;
+      }).join("");
+      return `<tr class="grp"><td colspan="2">${projName(pk)}</td><td class="h">${hrs(d)}</td><td class="h">${hrs(i)}</td><td class="h">${hrs(d+i)}</td></tr>` + lines;
+    }).join("") +
+    `<tr class="tot"><td colspan="2">Total</td><td class="h">${hrs(R.direct)}</td><td class="h">${hrs(R.indirect)}</td><td class="h">${hrs(R.total)}</td></tr>`
+    : `<tr><td class="empty">No time tracked in this period.</td></tr>`;
+
+  // daily breakdown (week / month)
+  $("dailyCard").hidden = period === "day";
+  if (period !== "day"){
+    let html = `<tr><th>Date</th><th class="h">Direct h</th><th class="h">Indirect h</th><th class="h">Leave h</th><th class="h">Total h</th></tr>`;
+    for (let t = R.a; t < R.b; t = new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate() + 1).getTime()){
+      const t1 = new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate() + 1).getTime();
+      let d = 0, i = 0, l = 0;
+      for (const e of R.inPeriod){
+        const ms = overlap(e, t, t1); if (!ms) continue;
+        const c = codeById(e.code);
+        if (c && c.type === "DIRECT") d += ms; else i += ms;
+        if (c && c.leave) l += ms;
+      }
+      if (period === "month" && !(d + i)) continue;
+      html += `<tr><td>${new Date(t).toLocaleDateString(undefined,{weekday:"short", day:"numeric", month:"short"})}</td>
+        <td class="h">${hrs(d)}</td><td class="h">${hrs(i)}</td><td class="h">${hrs(l)}</td><td class="h"><b>${hrs(d+i)}</b></td></tr>`;
+    }
+    $("tDaily").innerHTML = html;
+  }
+
+  // entries
+  const list = R.inPeriod.sort((x,y) => x.start - y.start);
+  const tf = t => new Date(t).toLocaleString(undefined,{ month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" });
+  $("tEntries").innerHTML = list.length ? `<tr><th>Start</th><th>End</th><th>Project</th><th>Code</th><th class="h">Hours</th><th></th></tr>` +
+    list.map(e => `<tr><td>${tf(e.start)}</td><td>${e.live ? "<i>running…</i>" : tf(e.end)}</td><td>${projName(e.projectId || "")}</td>
+      <td>${esc(codeText(e.code))} ${e.manual ? '<span class="chip">manual</span>' : ""}</td><td class="h">${hrs(e.end - e.start)}</td>
+      <td>${e.live ? "" : `<button onclick="delEntry('${e.id}')" style="padding:2px 8px;font-size:12px" aria-label="Delete entry">✕</button>`}</td></tr>`).join("")
+    : `<tr><td class="empty">No entries in this period.</td></tr>`;
+}
+function delEntry(id){
+  if (!confirm("Delete this time entry?")) return;
+  data.entries = data.entries.filter(e => e.id !== id); save(); renderReport(); tick();
+}
+
+document.querySelectorAll("#periodSeg button").forEach(b => b.onclick = () => {
+  period = b.dataset.p;
+  document.querySelectorAll("#periodSeg button").forEach(x => x.classList.toggle("on", x === b));
+  renderReport();
+});
+$("prevP").onclick = () => shift(-1);
+$("nextP").onclick = () => shift(1);
+$("todayP").onclick = () => { anchor = Date.now(); renderReport(); };
+
+$("exportRep").onclick = () => {
+  const R = computeReport();
+  const rows = [["Period", periodLabel([R.a, R.b])], [], ["Project","Number","Title","Charge code","Code description","Type","Hours"]];
+  for (const pk of Object.keys(R.matrix)){
+    const p = projById(pk);
+    for (const ck of Object.keys(R.matrix[pk])){
+      const c = codeById(ck);
+      rows.push([p ? p.name : "Indirect (no project)", p ? p.number : "", p ? p.type : "", ck || "Unassigned", c ? c.label : "", c ? c.type : "", hrs(R.matrix[pk][ck])]);
+    }
+  }
+  rows.push([], ["Total direct","","","","","",hrs(R.direct)], ["Total indirect","","","","","",hrs(R.indirect)],
+            ["  of which leave (HOL/VAC)","","","","","",hrs(R.leave)], ["Total","","","","","",hrs(R.total)]);
+  rows.push([], ["Start","End","Project","Charge code","Type","Hours"]);
+  for (const e of R.inPeriod.sort((x,y) => x.start - y.start))
+    rows.push([new Date(e.start).toLocaleString(), new Date(e.end).toLocaleString(), projText(e.projectId), e.code || "Unassigned", codeType(e.code), hrs(e.end - e.start)]);
+  const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
+  a.download = `timesheet-${period}-${ymd(R.a)}.csv`;
+  a.click();
+};
+
+// ---------- tabs ----------
+function showTab(t){
+  $("viewTrack").hidden = t !== "track"; $("viewReport").hidden = t !== "report";
+  $("tabTrack").classList.toggle("on", t === "track"); $("tabReport").classList.toggle("on", t === "report");
+  if (t === "report") renderReport(); else renderList();
+}
+$("tabTrack").onclick = () => showTab("track");
+$("tabReport").onclick = () => showTab("report");
+
+function refreshAll(){ refreshForm(); refreshManual(); renderCodes(); renderList(); if (!$("viewReport").hidden) renderReport(); }
+// The desktop widget writes to the same storage; reload when it changes something.
+window.addEventListener("storage", e => { if (e.key === KEY){ data = load(); refreshAll(); } });
+setInterval(() => { tick(); if (!$("viewReport").hidden && (data.loose || data.projects.some(p => p.running))) renderReport(); }, 1000);
+refreshAll();
+</script>
+</body>
+</html>

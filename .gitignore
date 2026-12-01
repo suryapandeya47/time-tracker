@@ -1,0 +1,4 @@
+node_modules/
+*.lnk
+dist/
+out/
