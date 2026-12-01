@@ -5,10 +5,12 @@
   "description": "Always-on-top project time tracker with charge codes",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "build": "node build.js"
   },
   "devDependencies": {
-    "electron": "^33.2.1"
+    "electron": "^33.2.1",
+    "rcedit": "^5.0.2"
   },
   "allowScripts": {
     "electron@33.4.11": true

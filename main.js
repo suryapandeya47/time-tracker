@@ -3,6 +3,7 @@ const path = require("path");
 const fs = require("fs");
 
 const W = 190, H = 290;
+const ICON = path.join(__dirname, "icon.ico");
 const stateFile = () => path.join(app.getPath("userData"), "widget-position.json");
 let widget = null, tracker = null;
 
@@ -32,7 +33,7 @@ function createWidget(){
     minWidth: W, maxWidth: W, minHeight: H, maxHeight: H,
     frame: false, transparent: true, resizable: false, maximizable: false,
     fullscreenable: false, skipTaskbar: false, hasShadow: false,
-    alwaysOnTop: true, title: "Time Tracker",
+    alwaysOnTop: true, title: "Time Tracker", icon: ICON,
     webPreferences: { preload: path.join(__dirname, "preload.js") },
   });
   widget.setAlwaysOnTop(true, "screen-saver");   // stay above normal and most full-screen windows
@@ -56,7 +57,7 @@ function createWidget(){
 function openTracker(){
   if (tracker){ tracker.show(); tracker.focus(); return; }
   tracker = new BrowserWindow({
-    width: 1200, height: 850, title: "Project Time Tracker", autoHideMenuBar: true,
+    width: 1200, height: 850, title: "Project Time Tracker", autoHideMenuBar: true, icon: ICON,
     webPreferences: { preload: path.join(__dirname, "preload.js") },
   });
   tracker.loadFile("index.html");
@@ -77,6 +78,8 @@ ipcMain.on("drag-end", savePos);
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("second-instance", () => { if (widget){ widget.show(); widget.focus(); } });
+  // Groups both windows under the app's own taskbar icon instead of Electron's.
+  app.setAppUserModelId("ProjectTimeTracker");
   app.whenReady().then(createWidget);
   app.on("window-all-closed", () => app.quit());
 }
