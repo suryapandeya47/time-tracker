@@ -64,6 +64,12 @@
     { id: "VAC", label: "Vacation",                        type: "INDIRECT", leave: true  },
   ];
 
+  /** Display order: indirect codes, then direct codes, then leave; each group by ID (E2 before E10). */
+  function sortCodes(codes) {
+    const rank = c => (c.leave ? 2 : c.type === "DIRECT" ? 1 : 0);
+    return [...codes].sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id, undefined, { numeric: true }));
+  }
+
   // ---------- local calendar helpers ----------
   const pad = n => String(n).padStart(2, "0");
   function startOfDay(t) { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
@@ -255,7 +261,7 @@
   return {
     HOUR, NO_PROJECT, UNASSIGNED, DEFAULT_CODES, ENTRY_COLUMNS, SUMMARY_COLUMNS,
     startOfDay, nextDay, weekStart, ymd, monthKey, localStamp, range, overlap, hrs, hrsExact, daySegments,
-    codeIndex, classify, codeLabel, summarize, dailyTotals,
+    codeIndex, classify, codeLabel, sortCodes, summarize, dailyTotals,
     csvCell, toCsv, entriesCsv, dailySummaryCsv,
     emptyState, migrateV1, validateState, runningTimer,
   };

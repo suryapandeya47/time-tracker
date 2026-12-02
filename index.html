@@ -415,7 +415,7 @@ function removeProj(id){
 const isDirectCode = id => (codeById(id) || {}).type === "DIRECT";
 // directOnly: project cards only offer direct codes (indirect EXX codes have no project)
 function codeOptions(selected, directOnly){
-  return data.codes.filter(c => !directOnly || c.type === "DIRECT")
+  return core.sortCodes(data.codes).filter(c => !directOnly || c.type === "DIRECT")
     .map(c => `<option value="${esc(c.id)}" ${c.id === selected ? "selected" : ""}>${esc(c.id)} - ${esc(c.label)} (${c.type === "DIRECT" ? "D" : "I"})</option>`).join("");
 }
 
@@ -489,7 +489,7 @@ $("manForm").onsubmit = e => {
 
 // ---------- charge codes ----------
 function renderCodes(){
-  $("codeList").innerHTML = data.codes.map(c => `
+  $("codeList").innerHTML = core.sortCodes(data.codes).map(c => `
     <div class="coderow"><span class="l"><b>${esc(c.id)}</b> - ${esc(c.label)}</span>${badge(c.id)}
       <button onclick="removeCode('${esc(c.id)}')" aria-label="Remove ${esc(c.id)}">✕</button></div>`).join("");
 }

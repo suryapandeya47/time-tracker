@@ -140,7 +140,7 @@ let flashMsg = "", flashTimer = 0;
 function flash(m){ flashMsg = m; clearTimeout(flashTimer); flashTimer = setTimeout(() => { flashMsg = ""; render(); }, 3000); render(); }
 const projById = id => data.projects.find(p => p.id === id);
 // Timed codes only; HOL / VAC are added as hours in the full tracker.
-const codesFor = cat => data.codes.filter(c => !c.leave && c.type === cat);
+const codesFor = cat => core.sortCodes(data.codes).filter(c => !c.leave && c.type === cat);
 
 function fmt(ms){
   const s = Math.max(0, Math.floor(ms/1000)), h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
@@ -161,7 +161,7 @@ function render(){
   document.querySelectorAll("#seg button").forEach(b => b.classList.toggle("on", b.dataset.c === ui.cat));
 
   // codes: while stopped, filtered by category; while running, all timed codes so you can switch
-  const list = r ? data.codes.filter(c => !c.leave) : codesFor(ui.cat);
+  const list = r ? core.sortCodes(data.codes).filter(c => !c.leave) : codesFor(ui.cat);
   if (!list.some(c => c.id === ui.code)) ui.code = list[0] && list[0].id;
   $("code").innerHTML = list.length
     ? list.map(c => `<option value="${esc(c.id)}" ${c.id === ui.code ? "selected" : ""}>${esc(c.id)} · ${esc(c.label)}</option>`).join("")
