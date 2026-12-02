@@ -87,6 +87,23 @@
   .tablewrap{overflow-x:auto}
   .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
   @media (max-width:860px){ .two{grid-template-columns:1fr} }
+  /* data folder / save status */
+  .storagebar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 24px;font-size:13px;color:var(--muted);
+    background:var(--panel);border-bottom:1px solid var(--line)}
+  .storagebar code{color:var(--ink);font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-all}
+  .storagebar button{padding:4px 10px;font-size:12px}
+  .sstat{margin-left:auto;font-weight:600;display:flex;align-items:center;gap:6px}
+  .sstat::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c,var(--run))}
+  .sstat.ok{--c:var(--run)} .sstat.warn{--c:#f59e0b;color:#b45309} .sstat.err{--c:var(--stop);color:var(--stop)}
+  .notice{flex-basis:100%;color:#b45309;font-weight:600}
+  @media (prefers-color-scheme: dark){ .sstat.warn,.notice{color:#f0a54a} }
+  /* stale-timer prompt */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:10;padding:16px}
+  .modal .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;max-width:460px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+  .modal h3{margin:0 0 8px;font-size:17px}
+  .modal p{margin:0 0 16px;color:var(--muted)}
+  .modal .btns{display:flex;gap:8px;flex-wrap:wrap}
+  .modal .btns button:first-child{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
   [hidden]{display:none!important}
   @media (max-width:520px){ .proj{grid-template-columns:auto 1fr} .times{grid-column:1/-1;text-align:left} .actions{justify-content:flex-start} header{padding:12px 16px} }
 </style>
@@ -100,6 +117,24 @@
   </div>
   <div class="today">Today total: <b id="todayTotal">00:00:00</b></div>
 </header>
+<div class="storagebar" id="storageBar" hidden>
+  <span>Data folder:</span> <code id="sFolder">…</code>
+  <button type="button" id="sChange">Change folder…</button>
+  <button type="button" id="sOpen">Open folder</button>
+  <span class="sstat" id="sStatus" role="status"></span>
+  <span class="notice" id="sNotice" hidden></span>
+</div>
+<div class="modal" id="recover" role="dialog" aria-modal="true" aria-labelledby="recTitle" hidden>
+  <div class="box">
+    <h3 id="recTitle">A timer was left running</h3>
+    <p id="recMsg"></p>
+    <div class="btns">
+      <button type="button" id="recStop">Stop at</button>
+      <button type="button" id="recKeep">Keep counting to now</button>
+      <button type="button" id="recDiscard">Discard</button>
+    </div>
+  </div>
+</div>
 
 <!-- ================= TRACKER ================= -->
 <div class="wrap" id="viewTrack">
@@ -219,6 +254,7 @@
   </section>
 </div>
 
+<script src="report-core.js"></script>
 <script>
 // ---------- config ----------
 const TYPES = {
@@ -229,40 +265,41 @@ const TYPES = {
   "Mini COV":  { prefix: v => "MCOV-",      start: 3001, color: "var(--t-mcov)" },
   "JET Knife": { prefix: v => "JK-",        start: 5001, color: "var(--t-jk)" },
 };
-const DEFAULT_CODES = [
-  { id:"E10",     label:"Sales/Demo Support",    type:"INDIRECT", leave:false },
-  { id:"M654-10", label:"10/Preliminary Design", type:"DIRECT",   leave:false },
-  { id:"E12",     label:"Detail Design/Drawing", type:"INDIRECT", leave:false },
-  { id:"M653-30", label:"30/Detail Design",      type:"DIRECT",   leave:false },
-  { id:"HOL",     label:"Holiday",               type:"INDIRECT", leave:true  },
-  { id:"VAC",     label:"Vacation",              type:"INDIRECT", leave:true  },
-];
 const KEY = "timeTracker.v2", OLD_KEY = "timeTracker.v1";
-const HOUR = 3600000, DAY = 86400000;
+const core = window.ReportCore;
+const { HOUR, overlap, ymd, hrs } = core;
 
 // ---------- storage ----------
 // data = { projects:[{id,name,type,number,desc,code,running:{start,code}|null}],
-//          codes:[{id,label,type,leave}], entries:[{id,projectId|null,code|null,start,end,manual}] }
-let data = load();
+//          codes:[{id,label,type,leave}], entries:[{id,projectId|null,code|null,start,end,manual}], loose }
+// In the desktop app the data file (managed by the main process) is the source of truth;
+// localStorage only keeps a mirror for crash / offline recovery. Opened as a plain web page
+// (no window.desktop) it falls back to localStorage.
+const desk = window.desktop && window.desktop.data ? window.desktop : null;
+let data = null;
 function uid(){ return (crypto.randomUUID ? crypto.randomUUID() : Date.now()+"-"+Math.random().toString(36).slice(2)); }
-function load(){
+/** This window's localStorage copy (v2, or v1 migrated with the original logic), or null. */
+function readMirror(){
   try {
     const v2 = JSON.parse(localStorage.getItem(KEY));
     if (v2) return v2;
     const v1 = JSON.parse(localStorage.getItem(OLD_KEY));
-    if (Array.isArray(v1)) {           // migrate from first version
-      const d = { projects:[], codes: structuredClone(DEFAULT_CODES), entries:[] };
-      for (const p of v1) {
-        d.projects.push({ id:p.id, name:p.name, type:p.type, number:p.number, desc:p.desc, code:null,
-                          running: p.running ? { start:p.running, code:null } : null });
-        for (const s of p.sessions) d.entries.push({ id:uid(), projectId:p.id, code:null, start:s.start, end:s.end });
-      }
-      return d;
-    }
-  } catch {}
-  return { projects:[], codes: structuredClone(DEFAULT_CODES), entries:[] };
+    if (Array.isArray(v1)) return core.migrateV1(v1, uid);
+  } catch (e) { console.error("localStorage copy unreadable:", e); }
+  return null;
 }
-function save(){ try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {} }
+function writeMirror(state, savedAt){
+  try { localStorage.setItem(KEY, JSON.stringify({ ...state, savedAt })); }
+  catch (e) { console.error("localStorage mirror not written:", e); }
+}
+function save(){
+  if (!desk){ writeMirror(data, Date.now()); return; }
+  const snapshot = data;                         // cloned by IPC at call time
+  desk.data.save(snapshot).then(r => {
+    if (r.ok) writeMirror(snapshot, r.savedAt);
+    else alert("Not saved: " + r.error);
+  }, e => alert("Not saved: " + e.message));
+}
 
 // ---------- helpers ----------
 const $ = id => document.getElementById(id);
@@ -273,7 +310,6 @@ function fmt(ms){
   const s = Math.floor(ms/1000), h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
   return [h,m,x].map(n => String(n).padStart(2,"0")).join(":");
 }
-const hrs = ms => (ms/HOUR).toFixed(2);
 function codeText(id){ if (!id) return "Unassigned"; const c = codeById(id); return c ? `${c.id} - ${c.label}` : id; }
 function codeType(id){ const c = codeById(id); return c ? c.type : "NONE"; }
 function badge(id){
@@ -281,9 +317,6 @@ function badge(id){
   if (!c) return `<span class="badge NONE">—</span>`;
   return `<span class="badge ${c.type}">${c.type}</span>` + (c.leave ? ` <span class="badge leave">LEAVE</span>` : "");
 }
-function sod(t){ const d = new Date(t); d.setHours(0,0,0,0); return d.getTime(); }
-function ymd(t){ const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
-
 // All time, including timers that are running right now.
 function allEntries(){
   const now = Date.now();
@@ -292,7 +325,6 @@ function allEntries(){
   if (data.loose) live.push({ id:"live-loose", projectId:null, code:data.loose.code, start:data.loose.start, end:now, live:true });
   return [...data.entries, ...live];
 }
-const overlap = (e, a, b) => Math.max(0, Math.min(e.end, b) - Math.max(e.start, a));
 
 // ================= TRACKER =================
 let variant = "C";
@@ -415,7 +447,7 @@ function renderList(){
   tick();
 }
 function tick(){
-  const t0 = sod(Date.now()), t1 = t0 + DAY;
+  const [t0, t1] = core.range("day", Date.now());
   const today = {}, total = {}; let day = 0;
   for (const e of allEntries()){
     const d = overlap(e, t0, t1); day += d;
@@ -480,17 +512,8 @@ $("codeForm").onsubmit = e => {
 
 // ================= REPORTS =================
 let period = "week", anchor = Date.now();
-function range(){
-  const d = new Date(sod(anchor));
-  if (period === "day") return [d.getTime(), d.getTime() + DAY];
-  if (period === "week"){
-    const dow = (d.getDay() + 6) % 7;                // Monday = 0
-    const a = new Date(d.getFullYear(), d.getMonth(), d.getDate() - dow);
-    return [a.getTime(), new Date(a.getFullYear(), a.getMonth(), a.getDate() + 7).getTime()];
-  }
-  const a = new Date(d.getFullYear(), d.getMonth(), 1);
-  return [a.getTime(), new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime()];
-}
+// Period math, clipping and classification live in report-core.js, shared with the CSV writer.
+const range = () => core.range(period, anchor);
 function shift(n){
   const d = new Date(anchor);
   if (period === "day") d.setDate(d.getDate() + n);
@@ -509,22 +532,7 @@ function projText(id){ const p = projById(id); return p ? `${p.name} (${p.number
 
 function computeReport(){
   const [a,b] = range();
-  const rows = [];                                   // {projectId, code, ms}
-  const byProj = {}, byCode = {}, matrix = {}, inPeriod = [];
-  let total = 0, direct = 0, indirect = 0, leave = 0;
-  for (const e of allEntries()){
-    const ms = overlap(e, a, b); if (!ms) continue;
-    inPeriod.push({ ...e, ms });
-    const pk = e.projectId || "", ck = e.code || "";
-    total += ms;
-    byProj[pk] = (byProj[pk]||0) + ms;
-    byCode[ck] = (byCode[ck]||0) + ms;
-    (matrix[pk] ||= {})[ck] = (matrix[pk][ck]||0) + ms;
-    const c = codeById(e.code);
-    if (c && c.leave) leave += ms;
-    if (c && c.type === "DIRECT") direct += ms; else indirect += ms;
-  }
-  return { a, b, total, direct, indirect, leave, byProj, byCode, matrix, inPeriod };
+  return core.summarize(allEntries(), data.codes, a, b);
 }
 
 function renderReport(){
@@ -575,15 +583,7 @@ function renderReport(){
   $("dailyCard").hidden = period === "day";
   if (period !== "day"){
     let html = `<tr><th>Date</th><th class="h">Direct h</th><th class="h">Indirect h</th><th class="h">Leave h</th><th class="h">Total h</th></tr>`;
-    for (let t = R.a; t < R.b; t = new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate() + 1).getTime()){
-      const t1 = new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate() + 1).getTime();
-      let d = 0, i = 0, l = 0;
-      for (const e of R.inPeriod){
-        const ms = overlap(e, t, t1); if (!ms) continue;
-        const c = codeById(e.code);
-        if (c && c.type === "DIRECT") d += ms; else i += ms;
-        if (c && c.leave) l += ms;
-      }
+    for (const { day: t, direct: d, indirect: i, leave: l } of core.dailyTotals(R.inPeriod, data.codes, R.a, R.b)){
       if (period === "month" && !(d + i)) continue;
       html += `<tr><td>${new Date(t).toLocaleDateString(undefined,{weekday:"short", day:"numeric", month:"short"})}</td>
         <td class="h">${hrs(d)}</td><td class="h">${hrs(i)}</td><td class="h">${hrs(l)}</td><td class="h"><b>${hrs(d+i)}</b></td></tr>`;
@@ -646,10 +646,56 @@ $("tabTrack").onclick = () => showTab("track");
 $("tabReport").onclick = () => showTab("report");
 
 function refreshAll(){ refreshForm(); refreshManual(); renderCodes(); renderList(); if (!$("viewReport").hidden) renderReport(); }
-// The desktop widget writes to the same storage; reload when it changes something.
-window.addEventListener("storage", e => { if (e.key === KEY){ data = load(); refreshAll(); } });
-setInterval(() => { tick(); if (!$("viewReport").hidden && (data.loose || data.projects.some(p => p.running))) renderReport(); }, 1000);
-refreshAll();
+
+// ---------- data folder status ----------
+function hhmm(t){ return new Date(t).toLocaleTimeString(undefined, { hour:"2-digit", minute:"2-digit" }); }
+function statusOf(s){
+  if (!s.folderOk) return ["err", `Folder unavailable: ${s.folderError || "not found"}. Choose a folder to resume saving.`];
+  if (s.lastError) return ["err", `Error: ${s.lastError}`];
+  if (s.csvLocked) return ["warn", "CSV locked (open in Excel?) – will retry"];
+  if (s.saving) return ["warn", "Saving…"];
+  return ["ok", s.lastSavedAt ? `Saved ${hhmm(s.lastSavedAt)}` : "Saved"];
+}
+function renderStorage(s){
+  $("storageBar").hidden = false;
+  $("sFolder").textContent = s.folder || "—";
+  $("sFolder").title = s.userData ? `App settings: ${s.userData}` : "";
+  const [cls, text] = statusOf(s);
+  $("sStatus").className = "sstat " + cls; $("sStatus").textContent = text;
+  $("sNotice").hidden = !s.notice; $("sNotice").textContent = s.notice || "";
+}
+$("sChange").onclick = async () => renderStorage(await desk.storage.chooseFolder());
+$("sOpen").onclick = async () => { const r = await desk.storage.openFolder(); if (!r.ok) alert("Can't open the folder: " + r.error); };
+
+// ---------- stale-timer prompt ----------
+let recoverPrompt = null;
+function showRecover(p){
+  recoverPrompt = p;
+  $("recover").hidden = !p;
+  if (!p) return;
+  const when = new Date(p.lastSeenAt);
+  const at = (ymd(p.lastSeenAt) === ymd(Date.now()) ? "" : when.toLocaleDateString(undefined, { day:"numeric", month:"short" }) + " ") + hhmm(p.lastSeenAt);
+  $("recMsg").textContent = `Timer for ${p.label} was running when the app stopped at ${at}.`;
+  $("recStop").textContent = `Stop at ${at}`;
+  $("recStop").focus();
+}
+for (const [id, choice] of [["recStop","stop"], ["recKeep","keep"], ["recDiscard","discard"]])
+  $(id).onclick = () => { showRecover(null); desk.data.resolveRecover(choice); };
+
+// ---------- start: never render defaults that could be saved over the data file ----------
+(async function boot(){
+  if (desk){
+    const r = await desk.data.load(readMirror());
+    data = r.state;
+    writeMirror(data, r.savedAt);
+    desk.data.onChanged((state, p) => { data = state; writeMirror(state, p.savedAt); refreshAll(); });
+    desk.data.onRecoverPrompt(showRecover);
+    desk.storage.onStatus(renderStorage);
+    renderStorage(await desk.storage.getInfo());
+  } else data = readMirror() || core.emptyState();
+  refreshAll();
+  setInterval(() => { tick(); if (!$("viewReport").hidden && (data.loose || data.projects.some(p => p.running))) renderReport(); }, 1000);
+})();
 </script>
 </body>
 </html>

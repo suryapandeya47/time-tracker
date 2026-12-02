@@ -47,6 +47,17 @@
   .warn{font-size:11px;color:var(--stop);text-align:center;font-weight:700}
   select.bad{border-color:var(--stop);box-shadow:0 0 0 1px var(--stop)}
   .circle.blocked{background:#9ca3af;cursor:not-allowed}
+  /* save status: green ok, amber saving / CSV locked / notice, red error or folder missing */
+  .sdot{position:absolute;top:4px;left:4px;width:10px;height:10px;border-radius:50%;background:var(--run);
+    border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line);z-index:2}
+  .sdot.warn{background:#f59e0b} .sdot.err{background:var(--stop)}
+  /* stale-timer prompt: covers the widget, same 190x290 window */
+  .rec{position:absolute;inset:4px;z-index:3;background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:10px;display:flex;flex-direction:column;gap:6px;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+  .rec p{margin:0 0 4px;font-size:12px;line-height:1.35}
+  .rec button{font:inherit;font-weight:700;padding:7px 6px;border-radius:8px;cursor:pointer;border:1px solid var(--line);background:var(--chip);color:var(--ink)}
+  .rec button.pri{background:var(--stop);border-color:var(--stop);color:#fff}
+  [hidden]{display:none!important}   /* the hidden attribute must beat display:flex above */
 </style>
 </head>
 <body>
@@ -73,31 +84,52 @@
     <select id="proj" aria-label="Project"></select>
     <div class="warn" id="warn" role="alert" hidden></div>
   </div>
+  <span class="sdot" id="sdot" role="status" title="Saved"></span>
+  <div class="rec" id="rec" role="alertdialog" aria-labelledby="recMsg" hidden>
+    <p id="recMsg"></p>
+    <button type="button" class="pri" id="recStop">Stop at</button>
+    <button type="button" id="recKeep">Keep counting to now</button>
+    <button type="button" id="recDiscard">Discard</button>
+  </div>
 </div>
 
+<script src="report-core.js"></script>
 <script>
-// Shares the same saved data as index.html (key timeTracker.v2).
-const KEY = "timeTracker.v2", UI_KEY = "timeTracker.widget";
+// Data lives in the data file managed by the main process (window.desktop.data);
+// localStorage keeps only a mirror of it plus this widget's own selections (UI_KEY).
+const KEY = "timeTracker.v2", OLD_KEY = "timeTracker.v1", UI_KEY = "timeTracker.widget";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid = () => crypto.randomUUID();
-const desk = window.desktop || { openTracker(){}, quit(){}, minimize(){}, moveBy(){}, dragEnd(){} };
+const core = window.ReportCore;
+const desk = window.desktop;
 
-let data, ui;
-function load(){
-  try { data = JSON.parse(localStorage.getItem(KEY)); } catch { data = null; }
-  if (!data) data = { projects:[], entries:[], codes:[
-    { id:"E10", label:"Sales/Demo Support", type:"INDIRECT", leave:false },
-    { id:"M654-10", label:"10/Preliminary Design", type:"DIRECT", leave:false },
-    { id:"E12", label:"Detail Design/Drawing", type:"INDIRECT", leave:false },
-    { id:"M653-30", label:"30/Detail Design", type:"DIRECT", leave:false },
-    { id:"HOL", label:"Holiday", type:"INDIRECT", leave:true },
-    { id:"VAC", label:"Vacation", type:"INDIRECT", leave:true } ] };
+let data = null, ui;
+function loadUi(){
   try { ui = JSON.parse(localStorage.getItem(UI_KEY)) || {}; } catch { ui = {}; }
   ui.cat ||= "DIRECT";
 }
-function save(){ try { localStorage.setItem(KEY, JSON.stringify(data)); localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch {} }
-function saveUi(){ try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch {} }
+function readMirror(){
+  try {
+    const v2 = JSON.parse(localStorage.getItem(KEY));
+    if (v2) return v2;
+    const v1 = JSON.parse(localStorage.getItem(OLD_KEY));
+    if (Array.isArray(v1)) return core.migrateV1(v1, uid);
+  } catch (e) { console.error("localStorage copy unreadable:", e); }
+  return null;
+}
+function writeMirror(state, savedAt){
+  try { localStorage.setItem(KEY, JSON.stringify({ ...state, savedAt })); }
+  catch (e) { console.error("localStorage mirror not written:", e); }
+}
+function save(){
+  saveUi();
+  const snapshot = data;                         // cloned by IPC at call time
+  desk.data.save(snapshot).then(r => {
+    if (r.ok) writeMirror(snapshot, r.savedAt); else flash("Not saved: " + r.error);
+  }, e => flash("Not saved: " + e.message));
+}
+function saveUi(){ try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { console.error(e); } }
 
 // A timer either belongs to a project (p.running) or has no project (data.loose).
 const running = () => data.projects.find(p => p.running) ||
@@ -121,6 +153,7 @@ function projectForCode(code){
 }
 
 function render(){
+  if (!data) return;
   const r = running();
   document.body.classList.toggle("running", !!r);
   if (r){ ui.cat = (codeById(r.running.code) || {}).type || ui.cat; ui.code = r.running.code; ui.proj = r.id; }
@@ -182,7 +215,7 @@ function startTimer(now){
   else data.loose = { start: now, code: ui.code };
 }
 function toggle(){
-  load();                                   // pick up any change made in the tracker window
+  if (!data || !$("rec").hidden) return;    // not loaded yet, or a stale-timer question is open
   const now = Date.now();
   if (running()){ closeRunning(now); save(); render(); return; }
   if (!ui.code){ flash("Pick a charge code first"); return; }
@@ -214,8 +247,6 @@ $("code").onchange = () => {
 $("proj").onchange = () => { ui.proj = ui.lastProj = $("proj").value; switchRunning(); };
 // Changing code / project mid-timer closes the current block and continues on the new one.
 function switchRunning(){
-  const keep = { code: ui.code, proj: ui.proj };
-  load(); Object.assign(ui, keep);
   const r = running();
   if (r && isDirect(ui.code) && !projById(ui.proj)){
     // don't let a running timer move to a direct code without a project
@@ -232,7 +263,7 @@ function switchRunning(){
 $("bOpen").onclick = () => desk.openTracker();
 $("bMin").onclick = () => desk.minimize();
 $("bQuit").onclick = () => {
-  if (running() && !confirm("A timer is running. It will keep counting while the app is closed. Close anyway?")) return;
+  if (data && running() && !confirm("A timer is running. It keeps counting while the app is closed; if it stays closed for more than 5 minutes you'll be asked what to do with that time. Close anyway?")) return;
   desk.quit();
 };
 
@@ -260,10 +291,45 @@ circle.addEventListener("pointerup", e => {
 circle.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); toggle(); } });
 circle.addEventListener("click", e => e.preventDefault());
 
-// keep in sync with the full tracker window
-window.addEventListener("storage", e => { if (e.key === KEY){ const keep = { ...ui }; load(); ui = { ...ui, cat: keep.cat, code: keep.code, proj: keep.proj }; render(); } });
-setInterval(tick, 1000);
-load(); render();
+// ---- save status dot ----
+function renderStatus(s){
+  const [cls, text] =
+    !s.folderOk ? ["err", `Data folder unavailable: ${s.folder}. Open the tracker (☰) to choose a folder.`] :
+    s.lastError ? ["err", `Save error: ${s.lastError}`] :
+    s.csvLocked ? ["warn", "CSV locked (open in Excel?) – will retry"] :
+    s.saving    ? ["warn", "Saving…"] :
+    s.notice    ? ["warn", s.notice] :
+                  ["ok", s.lastSavedAt ? `Saved ${new Date(s.lastSavedAt).toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})}` : "Saved"];
+  $("sdot").className = "sdot" + (cls === "ok" ? "" : " " + cls);
+  $("sdot").title = text; $("sdot").setAttribute("aria-label", text);
+}
+
+// ---- stale-timer prompt ----
+function showRecover(p){
+  $("rec").hidden = !p;
+  if (!p) return;
+  const t = new Date(p.lastSeenAt).toLocaleTimeString(undefined, { hour:"2-digit", minute:"2-digit" });
+  const day = core.ymd(p.lastSeenAt) === core.ymd(Date.now()) ? "" : new Date(p.lastSeenAt).toLocaleDateString(undefined, { day:"numeric", month:"short" }) + " ";
+  $("recMsg").textContent = `Timer for ${p.label} was running when the app stopped at ${day}${t}.`;
+  $("recStop").textContent = `Stop at ${day}${t}`;
+}
+for (const [id, choice] of [["recStop","stop"], ["recKeep","keep"], ["recDiscard","discard"]])
+  $(id).onclick = () => { showRecover(null); desk.data.resolveRecover(choice); };
+
+// ---- start: wait for the data file before the first render ----
+(async function boot(){
+  loadUi();
+  const r = await desk.data.load(readMirror());
+  data = r.state;
+  writeMirror(data, r.savedAt);
+  // keep in sync with the tracker window / outside edits; this widget's selections are kept
+  desk.data.onChanged((state, p) => { data = state; writeMirror(state, p.savedAt); render(); });
+  desk.data.onRecoverPrompt(showRecover);
+  desk.storage.onStatus(renderStatus);
+  renderStatus(await desk.storage.getInfo());
+  render();
+  setInterval(tick, 1000);
+})();
 </script>
 </body>
 </html>

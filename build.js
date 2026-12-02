@@ -5,11 +5,13 @@ const fs = require("fs");
 const path = require("path");
 
 const NAME = "Project Time Tracker";
-const APP_FILES = ["package.json", "main.js", "preload.js", "index.html", "widget.html", "icon.ico"];
+const APP_FILES = ["package.json", "main.js", "preload.js", "storage.js", "report-core.js", "index.html", "widget.html", "icon.ico"];
 
 const root = __dirname;
 const runtime = path.join(root, "node_modules", "electron", "dist");
-const out = path.join(root, "dist", NAME);
+// node build.js --out <dir>  builds into <dir>/Project Time Tracker instead of dist/ (e.g. while the app is running)
+const outArg = process.argv.indexOf("--out");
+const out = outArg > 0 && process.argv[outArg + 1] ? path.resolve(process.argv[outArg + 1], NAME) : path.join(root, "dist", NAME);
 
 if (!fs.existsSync(path.join(runtime, "electron.exe"))) {
   console.error("Electron runtime not found in node_modules/electron/dist. Run npm install first.");
