@@ -4,6 +4,9 @@
   "version": "1.0.0",
   "description": "Always-on-top project time tracker with charge codes",
   "main": "main.js",
+  "bin": {
+    "time-tracker": "bin/time-tracker.js"
+  },
   "scripts": {
     "start": "electron .",
     "build": "node build.js"
