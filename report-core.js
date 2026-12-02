@@ -28,12 +28,40 @@
   const NO_PROJECT = "Indirect (no project)";
   const UNASSIGNED = "Unassigned";
   const DEFAULT_CODES = [
-    { id: "E10",     label: "Sales/Demo Support",    type: "INDIRECT", leave: false },
-    { id: "M654-10", label: "10/Preliminary Design", type: "DIRECT",   leave: false },
-    { id: "E12",     label: "Detail Design/Drawing", type: "INDIRECT", leave: false },
-    { id: "M653-30", label: "30/Detail Design",      type: "DIRECT",   leave: false },
-    { id: "HOL",     label: "Holiday",               type: "INDIRECT", leave: true  },
-    { id: "VAC",     label: "Vacation",              type: "INDIRECT", leave: true  },
+    // Indirect (EXX) codes: no project
+    { id: "E00", label: "Engineering Admin",               type: "INDIRECT", leave: false },
+    { id: "E01", label: "Training / Education",            type: "INDIRECT", leave: false },
+    { id: "E02", label: "CAD / PDM Issue Resolution",      type: "INDIRECT", leave: false },
+    { id: "E03", label: "CAD / PDM Updates",               type: "INDIRECT", leave: false },
+    { id: "E04", label: "CAD / PDM Customization",         type: "INDIRECT", leave: false },
+    { id: "E10", label: "Sales/Demo Support",              type: "INDIRECT", leave: false },
+    { id: "E11", label: "Model / Print Updates",           type: "INDIRECT", leave: false },
+    { id: "E12", label: "Product Enhancements",            type: "INDIRECT", leave: false },
+    { id: "E13", label: "Installed Product Support",       type: "INDIRECT", leave: false },
+    { id: "E14", label: "Misc. Engineering",               type: "INDIRECT", leave: false },
+    { id: "E15", label: "Purchasing / Vendor Support",     type: "INDIRECT", leave: false },
+    { id: "E16", label: "Production Support",              type: "INDIRECT", leave: false },
+    { id: "E17", label: "Service / Parts Support",         type: "INDIRECT", leave: false },
+    { id: "E20", label: "Engineering Meetings",            type: "INDIRECT", leave: false },
+    { id: "E21", label: "Production Meetings",             type: "INDIRECT", leave: false },
+    { id: "E22", label: "Other Meetings",                  type: "INDIRECT", leave: false },
+    { id: "E31", label: "Misc Non-Engineering",            type: "INDIRECT", leave: false },
+    { id: "E32", label: "Travel Time",                     type: "INDIRECT", leave: false },
+    { id: "E33", label: "SPO Meetings & Project Work",     type: "INDIRECT", leave: false },
+    { id: "E34", label: "CI Team Meetings & Project Work", type: "INDIRECT", leave: false },
+    // Direct codes: booked to a project
+    { id: "10",  label: "Preliminary Design",              type: "DIRECT",   leave: false },
+    { id: "20",  label: "Approval / Layout Prints",        type: "DIRECT",   leave: false },
+    { id: "30",  label: "Detail Design / Modeling",        type: "DIRECT",   leave: false },
+    { id: "40",  label: "Controls Design",                 type: "DIRECT",   leave: false },
+    { id: "50",  label: "Programming",                     type: "DIRECT",   leave: false },
+    { id: "60",  label: "Prints",                          type: "DIRECT",   leave: false },
+    { id: "70",  label: "Production / Purchasing Support", type: "DIRECT",   leave: false },
+    { id: "80",  label: "Manuals",                         type: "DIRECT",   leave: false },
+    { id: "90",  label: "Testing",                         type: "DIRECT",   leave: false },
+    // Leave: added as hours in the full tracker
+    { id: "HOL", label: "Holiday",                         type: "INDIRECT", leave: true  },
+    { id: "VAC", label: "Vacation",                        type: "INDIRECT", leave: true  },
   ];
 
   // ---------- local calendar helpers ----------

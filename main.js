@@ -307,7 +307,7 @@ const ensureResolved = mirror => (resolving ||= resolveState(mirror));
  * Pick the data source, in this order:
  *  1. time-tracker-data.json in the folder (with backup recovery if it is damaged)
  *  2. the renderer's localStorage copy (first run after the update = migration)
- *  3. defaults (the six seeded codes)
+ *  3. defaults (the seeded charge codes in report-core.js)
  */
 async function resolveState(mirror){
   const mirrorSavedAt = mirror && Number.isFinite(mirror.savedAt) ? mirror.savedAt : null;
