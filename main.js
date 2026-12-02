@@ -424,13 +424,34 @@ function resolveRecover(choice){
 ipcMain.on("open-tracker", openTracker);
 ipcMain.on("quit", () => app.quit());
 ipcMain.on("minimize", () => widget && widget.minimize());
-ipcMain.on("move-by", (_e, dx, dy) => {
+// Dragging: the window follows the real cursor, read here in main, as an absolute offset from
+// where it was grabbed. (Summing the page's mouse deltas drifted: the page's screenX lags the
+// window's own moves, and at 125–175 % scaling every step was rounded, so the cursor slipped off.)
+let dragging = null;
+function stopDrag(){
+  if (!dragging) return;
+  clearInterval(dragging.timer); dragging = null;
+  savePos();
+}
+ipcMain.on("drag-start", (_e, dx, dy) => {
   if (!widget) return;
-  const [x, y] = widget.getPosition();
-  // setBounds (not setPosition) so the size is re-applied on every step
-  widget.setBounds({ x: Math.round(x + dx), y: Math.round(y + dy), width: W, height: H });
+  stopDrag();
+  const c = screen.getCursorScreenPoint();
+  const [wx, wy] = widget.getPosition();
+  // dx/dy: how far the pointer already moved before the drag threshold was crossed
+  const d = { cx: c.x - Math.round(dx || 0), cy: c.y - Math.round(dy || 0), wx, wy, lx: wx, ly: wy };
+  d.timer = setInterval(() => {
+    if (!widget || widget.isDestroyed()) return stopDrag();
+    const p = screen.getCursorScreenPoint();
+    const x = d.wx + p.x - d.cx, y = d.wy + p.y - d.cy;
+    if (x === d.lx && y === d.ly) return;
+    d.lx = x; d.ly = y;
+    // setBounds (not setPosition) so the size is re-applied on every step
+    widget.setBounds({ x, y, width: W, height: H });
+  }, 8);
+  dragging = d;
 });
-ipcMain.on("drag-end", savePos);
+ipcMain.on("drag-end", stopDrag);
 
 ipcMain.handle("data:load", async (_e, arg) => {
   await ensureResolved(arg && arg.mirror);

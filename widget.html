@@ -272,22 +272,25 @@ let drag = null;
 const circle = $("circle");
 circle.addEventListener("pointerdown", e => {
   if (e.button !== 0) return;
-  drag = { x: e.screenX, y: e.screenY, moved: 0 };
+  drag = { x: e.screenX, y: e.screenY, moving: false };
   circle.setPointerCapture(e.pointerId);
 });
+// Once the pointer has moved a few pixels, the main process takes over and moves the window
+// with the real cursor until the button is released.
 circle.addEventListener("pointermove", e => {
-  if (!drag) return;
+  if (!drag || drag.moving) return;
   const dx = e.screenX - drag.x, dy = e.screenY - drag.y;
-  if (!dx && !dy) return;
-  drag.moved += Math.abs(dx) + Math.abs(dy);
-  if (drag.moved > 4) desk.moveBy(dx, dy);
-  drag.x = e.screenX; drag.y = e.screenY;
+  if (Math.abs(dx) + Math.abs(dy) > 4){ drag.moving = true; desk.dragStart(dx, dy); }
 });
-circle.addEventListener("pointerup", e => {
+circle.addEventListener("pointerup", () => {
   if (!drag) return;
-  const wasDrag = drag.moved > 4; drag = null;
+  const wasDrag = drag.moving; drag = null;
   if (wasDrag) desk.dragEnd(); else toggle();
 });
+// pointer lost (Alt+Tab, Win key, touch cancel): never leave the window following the mouse
+const cancelDrag = () => { if (drag && drag.moving) desk.dragEnd(); drag = null; };
+circle.addEventListener("pointercancel", cancelDrag);
+circle.addEventListener("lostpointercapture", cancelDrag);
 circle.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); toggle(); } });
 circle.addEventListener("click", e => e.preventDefault());
 
