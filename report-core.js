@@ -64,6 +64,56 @@
     { id: "VAC", label: "Vacation",                        type: "INDIRECT", leave: true  },
   ];
 
+  /**
+   * Project titles (editable in the tracker). Each has a number prefix (stored as a one-item
+   * `prefixes` list) and the number it starts at; the next number is suggested from those.
+   */
+  const DEFAULT_TITLES = [
+    { name: "Extruder",  prefixes: ["EXT-"],                start: 1001, color: "#b45309" },
+    { name: "OPTI-B",    prefixes: ["OPTI-B-"],             start: 1001, color: "#1d4ed8" },
+    { name: "OPTI-C",    prefixes: ["OPTI-C-"],             start: 1001, color: "#a21caf" },
+    { name: "OPTI-70",   prefixes: ["OPTI-70-"],            start: 7001, color: "#7c3aed" },
+    { name: "COV",       prefixes: ["COV-"],                start: 2001, color: "#0f766e" },
+    { name: "Mini COV",  prefixes: ["MCOV-"],               start: 3001, color: "#0891b2" },
+    { name: "JET Knife", prefixes: ["JK-"],                 start: 5001, color: "#be123c" },
+  ];
+  const TITLE_COLORS = ["#b45309", "#1d4ed8", "#7c3aed", "#0f766e", "#0891b2", "#be123c",
+    "#4d7c0f", "#c2410c", "#4338ca", "#a21caf", "#0369a1", "#475569"];
+
+  /**
+   * The state's title list, or the defaults for data saved before titles were editable.
+   * Any title a project uses that is not in the list is added, so no project loses its title.
+   */
+  function withTitles(state) {
+    let titles = Array.isArray(state.titles) ? state.titles.map(t => ({ ...t })) : DEFAULT_TITLES.map(t => ({ ...t, prefixes: [...t.prefixes] }));
+    splitOptiBC(state, titles);
+    titles = titles.filter(t => t.name !== OLD_OPTI);
+    for (const p of state.projects || []) {
+      if (p.type && !titles.some(t => t.name === p.type)) {
+        const used = new Set(titles.map(t => t.color));
+        titles.push({ name: p.type, prefixes: [], start: 1001, color: TITLE_COLORS.find(c => !used.has(c)) || TITLE_COLORS[0] });
+      }
+    }
+    return titles;
+  }
+
+  /**
+   * The old combined "OPTI-B/C" title became two titles, "OPTI-B" and "OPTI-C". Its projects move
+   * to the one matching their number (OPTI-B-… -> OPTI-B, anything else -> OPTI-C), and the two
+   * titles are added where the old one was. Changes state.projects in place; does nothing once done.
+   */
+  const OLD_OPTI = "OPTI-B/C";
+  function splitOptiBC(state, titles) {
+    const projects = state.projects || [];
+    const i = titles.findIndex(t => t.name === OLD_OPTI);
+    if (i < 0 && !projects.some(p => p.type === OLD_OPTI)) return;
+    for (const p of projects)
+      if (p.type === OLD_OPTI) p.type = /^OPTI-B-/i.test(p.number || "") ? "OPTI-B" : "OPTI-C";
+    const add = DEFAULT_TITLES.filter(d => d.name === "OPTI-B" || d.name === "OPTI-C")
+      .filter(d => !titles.some(t => t.name === d.name)).map(d => ({ ...d, prefixes: [...d.prefixes] }));
+    titles.splice(i < 0 ? titles.length : i, 0, ...add);
+  }
+
   /** Display order: indirect codes, then direct codes, then leave; each group by ID (E2 before E10). */
   function sortCodes(codes) {
     const rank = c => (c.leave ? 2 : c.type === "DIRECT" ? 1 : 0);
@@ -213,7 +263,7 @@
 
   // ---------- state helpers ----------
   function emptyState() {
-    return { projects: [], codes: DEFAULT_CODES.map(c => ({ ...c })), entries: [], loose: null };
+    return { projects: [], codes: DEFAULT_CODES.map(c => ({ ...c })), titles: withTitles({}), entries: [], loose: null };
   }
 
   /** First-version localStorage format (array of projects with sessions) -> current format. */
@@ -240,6 +290,11 @@
       if (badTimer(p.running)) return `project ${p.id} has an invalid running timer`;
     }
     for (const [i, c] of s.codes.entries()) if (!c || !isStr(c.id)) return `code ${i} has no string id`;
+    if (s.titles != null) {                     // optional: data saved before titles were editable has none
+      if (!Array.isArray(s.titles)) return "titles is not an array";
+      for (const [i, t] of s.titles.entries())
+        if (!t || !isStr(t.name) || !Array.isArray(t.prefixes) || !t.prefixes.every(x => typeof x === "string")) return `title ${i} is invalid`;
+    }
     for (const [i, e] of s.entries.entries()) {
       if (!e || !isStr(e.id)) return `entry ${i} has no string id`;
       if (!isNum(e.start) || !isNum(e.end)) return `entry ${e.id} has a non-numeric start/end`;
@@ -259,7 +314,7 @@
   }
 
   return {
-    HOUR, NO_PROJECT, UNASSIGNED, DEFAULT_CODES, ENTRY_COLUMNS, SUMMARY_COLUMNS,
+    HOUR, NO_PROJECT, UNASSIGNED, DEFAULT_CODES, DEFAULT_TITLES, TITLE_COLORS, withTitles, ENTRY_COLUMNS, SUMMARY_COLUMNS,
     startOfDay, nextDay, weekStart, ymd, monthKey, localStamp, range, overlap, hrs, hrsExact, daySegments,
     codeIndex, classify, codeLabel, sortCodes, summarize, dailyTotals,
     csvCell, toCsv, entriesCsv, dailySummaryCsv,

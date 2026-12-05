@@ -189,7 +189,14 @@ function render(){
   const p = projById(ui.proj);
   const sub = (code, proj) => isDirect(code) ? (proj ? `${proj.name} · ${code}` : "Pick a project") : code;
   $("cSub").textContent = r ? sub(r.running.code, projById(r.id)) : (ui.code ? sub(ui.code, p) : "");
-  saveUi(); tick();
+  saveUi(); tick(); fitWindow();
+}
+// While the timer runs only the button shows: shrink the window to it, so the empty
+// transparent area below doesn't block clicks on the windows underneath.
+function fitWindow(){
+  if (!window.desktop || !desktop.setHeight) return;
+  const compact = document.body.classList.contains("running") && $("rec").hidden;
+  desktop.setHeight(compact ? Math.ceil($("circle").getBoundingClientRect().bottom + 24) : 9999);
 }
 function tick(){
   const r = running();
@@ -310,6 +317,7 @@ function renderStatus(s){
 // ---- stale-timer prompt ----
 function showRecover(p){
   $("rec").hidden = !p;
+  fitWindow();                          // the prompt needs the full-size window
   if (!p) return;
   const t = new Date(p.lastSeenAt).toLocaleTimeString(undefined, { hour:"2-digit", minute:"2-digit" });
   const day = core.ymd(p.lastSeenAt) === core.ymd(Date.now()) ? "" : new Date(p.lastSeenAt).toLocaleDateString(undefined, { day:"numeric", month:"short" }) + " ";

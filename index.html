@@ -9,7 +9,6 @@
     --bg:#f4f5f7; --panel:#ffffff; --ink:#1b1f24; --muted:#6b7280; --line:#e3e6ea;
     --accent:#1f6feb; --run:#16a34a; --stop:#dc2626; --chip:#eef2f7;
     --direct:#1d4ed8; --indirect:#b45309; --leave:#7c3aed;
-    --t-ext:#b45309; --t-optibc:#1d4ed8; --t-opti70:#7c3aed; --t-cov:#0f766e; --t-mcov:#0891b2; --t-jk:#be123c;
   }
   @media (prefers-color-scheme: dark){
     :root{ --bg:#0f1216; --panel:#171b21; --ink:#e6e8eb; --muted:#9aa3ae; --line:#272d35; --chip:#20262e; --accent:#4c8dff; --direct:#6b9bff; --indirect:#f0a54a; --leave:#b18cff; }
@@ -21,8 +20,10 @@
   .tabs{display:flex;gap:6px}
   .today{color:var(--muted);font-size:14px}
   .today b{color:var(--ink);font-variant-numeric:tabular-nums;font-size:18px}
-  .wrap{max-width:1150px;margin:0 auto;padding:20px 16px}
+  /* fills the window: no width cap, so a maximized window has no empty side margins */
+  .wrap{padding:20px 24px}
   .grid{display:grid;grid-template-columns:340px 1fr;gap:20px}
+  @media (min-width:1600px){ .grid{grid-template-columns:400px 1fr} }
   @media (max-width:860px){ .grid{grid-template-columns:1fr} }
   .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
   h2{font-size:14px;margin:0 0 12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
@@ -30,7 +31,6 @@
   input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
   textarea{resize:vertical;min-height:60px}
   .row{display:flex;gap:8px;align-items:center}
-  .prefix{padding:9px 10px;border-radius:8px;background:var(--chip);font-family:ui-monospace,Consolas,monospace;white-space:nowrap}
   .hint{font-size:12px;color:var(--muted);margin-top:4px}
   .seg{display:flex;gap:6px}
   .seg button{flex:1}
@@ -143,26 +143,30 @@
    <section class="card">
     <h2>New project</h2>
     <form id="form" autocomplete="off">
-      <label for="pname">Project name</label>
+      <label for="pname">Job Number</label>
       <input id="pname" placeholder="e.g. M654" required>
       <label for="ptype">Project title</label>
       <select id="ptype"></select>
-      <div id="variantWrap" style="display:none">
-        <label>Variant</label>
-        <div class="seg">
-          <button type="button" data-v="B">OPTI-B</button>
-          <button type="button" data-v="C" class="on">OPTI-C</button>
-        </div>
-      </div>
       <label for="pnum">Project number</label>
-      <div class="row">
-        <span class="prefix" id="prefix">EXT-</span>
-        <input id="pnum" inputmode="numeric" maxlength="4" pattern="\d{4}" placeholder="1001" required>
-      </div>
-      <div class="hint" id="numHint">Suggested next number</div>
+      <input id="pnum" class="num" maxlength="40" placeholder="e.g. EXT-1001" required>
+      <div class="hint" id="numHint">Suggested next number. You can type any number.</div>
       <label for="pdesc">Short description</label>
       <textarea id="pdesc" maxlength="200" placeholder="What is this work about?"></textarea>
       <button class="primary" type="submit">Add project</button>
+    </form>
+   </section>
+
+   <section class="card">
+    <h2>Project titles</h2>
+    <div class="codes" id="titleList"></div>
+    <form id="titleForm" autocomplete="off">
+      <label for="tName">Title</label>
+      <input id="tName" placeholder="e.g. Pelletizer" maxlength="40" required>
+      <div class="row">
+        <button class="primary" type="submit" id="tSubmit">Add title</button>
+        <button type="button" id="tCancel" style="margin-top:16px" hidden>Cancel</button>
+      </div>
+      <button type="button" id="tDefaults" style="margin-top:8px;width:100%">Restore default titles</button>
     </form>
    </section>
 
@@ -174,7 +178,7 @@
       <label for="mCode">Charge code</label>
       <select id="mCode"></select>
       <div id="mProjWrap">
-        <label for="mProj">Project</label>
+        <label for="mProj">Project (job number)</label>
         <select id="mProj"></select>
       </div>
       <label for="mHours">Hours</label>
@@ -196,6 +200,7 @@
       <div class="hint">Direct codes are booked to a project. Indirect (EXX) codes have no project.</div>
       <label class="row" style="font-weight:400"><input id="cLeave" type="checkbox" style="width:auto"> Leave code (e.g. HOL / VAC: added as hours, not timed)</label>
       <button class="primary" type="submit">Add code</button>
+      <button type="button" id="cDefaults" style="margin-top:8px;width:100%">Restore default codes</button>
     </form>
    </section>
   </div>
@@ -203,7 +208,7 @@
   <section>
     <div class="toolbar">
       <select id="filter"><option value="">All titles</option></select>
-      <input id="search" placeholder="Search name / number / description">
+      <input id="search" placeholder="Search job number / project number / description">
     </div>
     <div class="list" id="list"></div>
   </section>
@@ -256,15 +261,6 @@
 
 <script src="report-core.js"></script>
 <script>
-// ---------- config ----------
-const TYPES = {
-  "Extruder":  { prefix: v => "EXT-",       start: 1001, color: "var(--t-ext)" },
-  "OPTI-B/C":  { prefix: v => `OPTI-${v}-`, start: 1001, color: "var(--t-optibc)" },
-  "OPTI-70":   { prefix: v => "OPTI-70-",   start: 7001, color: "var(--t-opti70)" },
-  "COV":       { prefix: v => "COV-",       start: 2001, color: "var(--t-cov)" },
-  "Mini COV":  { prefix: v => "MCOV-",      start: 3001, color: "var(--t-mcov)" },
-  "JET Knife": { prefix: v => "JK-",        start: 5001, color: "var(--t-jk)" },
-};
 const KEY = "timeTracker.v2", OLD_KEY = "timeTracker.v1";
 const core = window.ReportCore;
 const { HOUR, overlap, ymd, hrs } = core;
@@ -327,40 +323,109 @@ function allEntries(){
 }
 
 // ================= TRACKER =================
-let variant = "C";
+// ---- project titles (editable list, saved with the data) ----
 const typeSel = $("ptype"), filterSel = $("filter");
-for (const t of Object.keys(TYPES)){ typeSel.add(new Option(t,t)); filterSel.add(new Option(t,t)); }
-
-function currentPrefix(){ return TYPES[typeSel.value].prefix(variant); }
+const titleByName = name => data.titles.find(t => t.name === name);
+const titleColor = name => (titleByName(name) || {}).color || "#6b7280";
+function currentPrefix(){ const t = titleByName(typeSel.value); return (t && t.prefixes[0]) || ""; }
+/** Highest number already used after this prefix + 1, else the title's first number. */
 function suggestNumber(){
-  const prefix = currentPrefix();
-  const used = data.projects.filter(p => p.number.startsWith(prefix)).map(p => +p.number.slice(prefix.length)).filter(n => !isNaN(n));
-  return used.length ? Math.max(...used) + 1 : TYPES[typeSel.value].start;
+  const t = titleByName(typeSel.value), prefix = currentPrefix();
+  if (!t || !prefix) return "";          // titles you add have no built-in prefix: type the number
+  const used = data.projects.filter(p => p.number.startsWith(prefix) && /^\d+$/.test(p.number.slice(prefix.length)))
+    .map(p => p.number.slice(prefix.length));
+  const width = Math.max(4, ...used.map(d => d.length));
+  const next = used.length ? Math.max(...used.map(Number)) + 1 : (Number.isFinite(+t.start) ? +t.start : 1);
+  return prefix + String(next).padStart(width, "0");
 }
+let numEdited = false;                 // the user typed their own number: refreshes keep it
 function refreshForm(){
-  $("variantWrap").style.display = typeSel.value === "OPTI-B/C" ? "" : "none";
-  $("prefix").textContent = currentPrefix();
-  const n = String(suggestNumber()).padStart(4,"0");
-  $("pnum").value = n;
-  $("numHint").textContent = `Suggested next number: ${currentPrefix()}${n}`;
+  const n = suggestNumber();
+  if (!numEdited) $("pnum").value = n;
+  $("numHint").textContent = n ? `Suggested next number: ${n}. You can type any number.` : "Type the project number.";
 }
-typeSel.onchange = refreshForm;
-document.querySelectorAll("#variantWrap button").forEach(b => b.onclick = () => {
-  variant = b.dataset.v;
-  document.querySelectorAll("#variantWrap button").forEach(x => x.classList.toggle("on", x === b));
-  refreshForm();
-});
+typeSel.onchange = () => { numEdited = false; refreshForm(); };
+$("pnum").oninput = () => { numEdited = $("pnum").value.trim() !== ""; };
+function renderTitleSelects(){
+  const keepT = typeSel.value, keepF = filterSel.value;
+  typeSel.innerHTML = data.titles.map(t => `<option>${esc(t.name)}</option>`).join("");
+  filterSel.innerHTML = `<option value="">All titles</option>` + data.titles.map(t => `<option>${esc(t.name)}</option>`).join("");
+  if (titleByName(keepT)) typeSel.value = keepT;
+  filterSel.value = titleByName(keepF) ? keepF : "";
+}
+
+// ---- the "Project titles" card ----
+let editingTitle = null;               // name of the title being edited, or null when adding
+function renderTitles(){
+  const inUse = name => data.projects.filter(p => p.type === name).length;
+  $("titleList").innerHTML = data.titles.map((t, i) => `
+    <div class="coderow">
+      <span class="badge" style="background:${esc(t.color)}">&nbsp;</span>
+      <span class="l"><b>${esc(t.name)}</b>
+        ${inUse(t.name) ? `<span class="hint" style="display:inline">· ${inUse(t.name)} project${inUse(t.name) > 1 ? "s" : ""}</span>` : ""}</span>
+      <button type="button" onclick="editTitle(${i})" aria-label="Edit ${esc(t.name)}">Edit</button>
+      <button type="button" onclick="removeTitle(${i})" aria-label="Delete ${esc(t.name)}">✕</button>
+    </div>`).join("") || `<div class="hint">No titles yet. Add one below.</div>`;
+}
+function resetTitleForm(){
+  editingTitle = null;
+  $("tName").value = "";
+  $("tSubmit").textContent = "Add title"; $("tCancel").hidden = true;
+}
+function editTitle(i){
+  const t = data.titles[i];
+  editingTitle = t.name;
+  $("tName").value = t.name;
+  $("tSubmit").textContent = "Save title"; $("tCancel").hidden = false;
+  $("tName").focus();
+}
+function removeTitle(i){
+  const t = data.titles[i], n = data.projects.filter(p => p.type === t.name).length;
+  if (n){ alert(`${n} project${n > 1 ? "s use" : " uses"} "${t.name}". Change or delete ${n > 1 ? "those projects" : "that project"} first.`); return; }
+  if (!confirm(`Delete the title "${t.name}"?`)) return;
+  data.titles.splice(i, 1);
+  if (editingTitle === t.name) resetTitleForm();
+  save(); refreshAll();
+}
+$("tCancel").onclick = resetTitleForm;
+$("titleForm").onsubmit = e => {
+  e.preventDefault();
+  const name = $("tName").value.trim();
+  if (!name) return;
+  if (name !== editingTitle && titleByName(name)){ alert(`"${name}" already exists.`); return; }
+  if (editingTitle){
+    const t = titleByName(editingTitle);
+    t.name = name;                         // a default title keeps its built-in number prefix
+    if (name !== editingTitle){            // renaming a title renames it on its projects too
+      for (const p of data.projects) if (p.type === editingTitle) p.type = name;
+      if (typeSel.value === editingTitle) typeSel.value = name;
+    }
+  } else {
+    const used = new Set(data.titles.map(t => t.color));
+    data.titles.push({ name, prefixes: [], start: 1001, color: core.TITLE_COLORS.find(c => !used.has(c)) || core.TITLE_COLORS[data.titles.length % core.TITLE_COLORS.length] });
+  }
+  const keep = editingTitle ? null : name;
+  resetTitleForm(); save(); refreshAll();
+  if (keep){ typeSel.value = keep; numEdited = false; refreshForm(); }
+};
+$("tDefaults").onclick = () => {
+  const missing = core.DEFAULT_TITLES.filter(d => !titleByName(d.name));
+  if (!missing.length){ alert("The default titles are already all there."); return; }
+  if (!confirm(`Add back: ${missing.map(d => d.name).join(", ")}\n\nYour own titles and all projects stay as they are.`)) return;
+  for (const d of missing) data.titles.push({ ...d, prefixes: [...d.prefixes] });
+  save(); refreshAll();
+};
 
 $("form").onsubmit = e => {
   e.preventDefault();
-  const digits = $("pnum").value.trim();
-  if (!/^\d{4}$/.test(digits)) { alert("Project number must be 4 digits."); return; }
-  const number = currentPrefix() + digits;
-  if (data.projects.some(p => p.number === number)) { alert(number + " already exists."); return; }
+  const number = $("pnum").value.trim();
+  if (!number) { alert("Type a project number."); return; }
+  if (!typeSel.value) { alert("Add a project title first."); return; }
+  if (data.projects.some(p => p.number.toLowerCase() === number.toLowerCase())) { alert(number + " already exists."); return; }
   const firstCode = data.codes.find(c => c.type === "DIRECT");
   data.projects.unshift({ id:uid(), name:$("pname").value.trim(), type:typeSel.value, number,
     desc:$("pdesc").value.trim(), code: firstCode ? firstCode.id : null, running:null });
-  save(); $("pname").value = ""; $("pdesc").value = ""; refreshAll();
+  numEdited = false; save(); $("pname").value = ""; $("pdesc").value = ""; refreshAll();
 };
 
 function stopProject(p, now){
@@ -424,7 +489,7 @@ function renderList(){
   const shown = data.projects.filter(p => (!f || p.type === f) &&
     (!q || (p.name+" "+p.number+" "+p.desc).toLowerCase().includes(q)));
   $("list").innerHTML = shown.length ? shown.map(p => `
-    <article class="proj ${p.running ? "running" : ""}" style="--tc:${TYPES[p.type].color}">
+    <article class="proj ${p.running ? "running" : ""}" style="--tc:${esc(titleColor(p.type))}">
       <button class="tbtn" onclick="toggle('${p.id}')" aria-label="${p.running ? "Stop" : "Start"} ${esc(p.name)}">${p.running ? "■ STOP" : "▶ START"}</button>
       <div>
         <div class="pname">${p.running ? '<span class="dot"></span>' : ""}${esc(p.name)}</div>
@@ -507,6 +572,14 @@ $("codeForm").onsubmit = e => {
   if (codeById(id)){ alert(id + " already exists."); return; }
   data.codes.push({ id, label:$("cLabel").value.trim(), type:$("cType").value, leave:$("cLeave").checked });
   $("cId").value = ""; $("cLabel").value = ""; $("cLeave").checked = false;
+  save(); refreshAll();
+};
+// Adds back any of the built-in codes (report-core.js DEFAULT_CODES) that were removed.
+$("cDefaults").onclick = () => {
+  const missing = core.DEFAULT_CODES.filter(d => !codeById(d.id));
+  if (!missing.length){ alert("All the default charge codes are already there."); return; }
+  if (!confirm(`Add back: ${missing.map(d => d.id).join(", ")}\n\nYour own codes stay as they are.`)) return;
+  data.codes.push(...missing.map(d => ({ ...d })));
   save(); refreshAll();
 };
 
@@ -616,7 +689,7 @@ $("todayP").onclick = () => { anchor = Date.now(); renderReport(); };
 
 $("exportRep").onclick = () => {
   const R = computeReport();
-  const rows = [["Period", periodLabel([R.a, R.b])], [], ["Project","Number","Title","Charge code","Code description","Type","Hours"]];
+  const rows = [["Period", periodLabel([R.a, R.b])], [], ["Job Number","Project number","Project title","Charge code","Code description","Type","Hours"]];
   for (const pk of Object.keys(R.matrix)){
     const p = projById(pk);
     for (const ck of Object.keys(R.matrix[pk])){
@@ -645,7 +718,9 @@ function showTab(t){
 $("tabTrack").onclick = () => showTab("track");
 $("tabReport").onclick = () => showTab("report");
 
-function refreshAll(){ refreshForm(); refreshManual(); renderCodes(); renderList(); if (!$("viewReport").hidden) renderReport(); }
+function refreshAll(){
+  if (!Array.isArray(data.titles)) data.titles = core.withTitles(data);   // data from before titles were editable
+  renderTitleSelects(); renderTitles(); refreshForm(); refreshManual(); renderCodes(); renderList(); if (!$("viewReport").hidden) renderReport(); }
 
 // ---------- data folder status ----------
 function hhmm(t){ return new Date(t).toLocaleTimeString(undefined, { hour:"2-digit", minute:"2-digit" }); }

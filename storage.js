@@ -76,7 +76,7 @@ function createStorage({ userData, documents }) {
     const bad = core.validateState(doc);
     if (bad) throw new Error(`invalid data: ${bad}`);
     const { projects, codes, entries } = doc;
-    return { state: { projects, codes, entries, loose: doc.loose ?? null }, savedAt: Number.isFinite(doc.savedAt) ? doc.savedAt : 0 };
+    return { state: { projects, codes, titles: core.withTitles(doc), entries, loose: doc.loose ?? null }, savedAt: Number.isFinite(doc.savedAt) ? doc.savedAt : 0 };
   }
 
   /** Just the main file: { status: "missing" | "ok" | "corrupt", state, savedAt, error } */
@@ -125,7 +125,7 @@ function createStorage({ userData, documents }) {
   // ---------- writing ----------
   function docText(state, savedAt) {
     const { projects, codes, entries } = state;
-    return JSON.stringify({ format: "project-time-tracker", version: 2, savedAt, projects, codes, entries, loose: state.loose ?? null }, null, 2);
+    return JSON.stringify({ format: "project-time-tracker", version: 2, savedAt, projects, codes, titles: core.withTitles(state), entries, loose: state.loose ?? null }, null, 2);
   }
 
   /** CSVs only. Returns { csvOk, csvLocked, csvError }. Never throws. */

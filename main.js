@@ -20,6 +20,9 @@ const CSV_RETRY_MS = [2000, 5000, 10000, 30000];
 
 const stateFile = () => path.join(app.getPath("userData"), "widget-position.json");
 let widget = null, tracker = null, store = null;
+// Widget height: full (H) with the panel, or just the button while the timer runs, so the
+// empty space below the button doesn't block clicks on the windows underneath.
+let curH = H;
 
 // =====================================================================
 // Window management
@@ -47,7 +50,7 @@ function createWidget(){
   const pos = loadPos();
   widget = new BrowserWindow({
     x: pos.x, y: pos.y, width: W, height: H,
-    minWidth: W, maxWidth: W, minHeight: H, maxHeight: H,
+    minWidth: W, maxWidth: W, minHeight: 60, maxHeight: H,
     frame: false, transparent: true, resizable: false, maximizable: false,
     fullscreenable: false, skipTaskbar: false, hasShadow: false,
     alwaysOnTop: true, title: "Time Tracker", icon: ICON,
@@ -61,7 +64,7 @@ function createWidget(){
   const keepSize = () => {
     if (!widget) return;
     const b = widget.getBounds();
-    if (b.width !== W || b.height !== H) widget.setBounds({ x: b.x, y: b.y, width: W, height: H });
+    if (b.width !== W || b.height !== curH) widget.setBounds({ x: b.x, y: b.y, width: W, height: curH });
   };
   widget.on("move", keepSize);
   widget.on("resize", keepSize);
@@ -94,7 +97,7 @@ function broadcast(channel, payload, except){
 // =====================================================================
 const S = {
   folder: null, folderOk: false, folderError: null,
-  state: null,          // { projects, codes, entries, loose }
+  state: null,          // { projects, codes, titles, entries, loose }
   savedAt: 0,           // version of S.state
   diskSavedAt: null,    // savedAt of what is on disk (our base for detecting outside edits)
   dirty: false,         // S.state not yet on disk
@@ -117,7 +120,7 @@ function accept(state, sender){
   if (!S.state) return { ok: false, error: "Data is not loaded yet" };
   const bad = core.validateState(state);
   if (bad){ store.log(`rejected save: ${bad}`); return { ok: false, error: `Rejected invalid data: ${bad}` }; }
-  S.state = { projects: state.projects, codes: state.codes, entries: state.entries, loose: state.loose ?? null };
+  S.state = { projects: state.projects, codes: state.codes, titles: core.withTitles(state), entries: state.entries, loose: state.loose ?? null };
   S.savedAt = Math.max(Date.now(), S.savedAt + 1);
   S.dirty = true;
   broadcast("data-changed", { state: S.state, savedAt: S.savedAt }, sender);
@@ -312,7 +315,7 @@ const ensureResolved = mirror => (resolving ||= resolveState(mirror));
 async function resolveState(mirror){
   const mirrorSavedAt = mirror && Number.isFinite(mirror.savedAt) ? mirror.savedAt : null;
   const mirrorOk = !!mirror && !core.validateState(mirror);
-  const fromMirror = () => ({ projects: mirror.projects, codes: mirror.codes, entries: mirror.entries, loose: mirror.loose ?? null });
+  const fromMirror = () => ({ projects: mirror.projects, codes: mirror.codes, titles: core.withTitles(mirror), entries: mirror.entries, loose: mirror.loose ?? null });
   let state, savedAt = null, source, dirty = false, notify = null;
 
   const c = store.checkFolder(S.folder);
@@ -447,11 +450,23 @@ ipcMain.on("drag-start", (_e, dx, dy) => {
     if (x === d.lx && y === d.ly) return;
     d.lx = x; d.ly = y;
     // setBounds (not setPosition) so the size is re-applied on every step
-    widget.setBounds({ x, y, width: W, height: H });
+    widget.setBounds({ x, y, width: W, height: curH });
   }, 8);
   dragging = d;
 });
 ipcMain.on("drag-end", stopDrag);
+// The widget page asks for its height: just the button while running, full otherwise.
+ipcMain.on("widget-height", (_e, h) => {
+  if (!widget || widget.isDestroyed()) return;
+  const want = Math.max(60, Math.min(H, Math.round(Number(h) || H)));
+  if (want === curH) return;
+  curH = want;
+  const b = widget.getBounds();
+  // growing back near the bottom of the screen: move up so the panel stays visible
+  const wa = screen.getDisplayMatching(b).workArea;
+  const y = Math.max(wa.y, Math.min(b.y, wa.y + wa.height - curH));
+  widget.setBounds({ x: b.x, y, width: W, height: curH });
+});
 
 ipcMain.handle("data:load", async (_e, arg) => {
   await ensureResolved(arg && arg.mirror);

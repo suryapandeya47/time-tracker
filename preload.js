@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld("desktop", {
   minimize: () => ipcRenderer.send("minimize"),
   dragStart: (dx, dy) => ipcRenderer.send("drag-start", dx, dy),
   dragEnd: () => ipcRenderer.send("drag-end"),
+  setHeight: (h) => ipcRenderer.send("widget-height", h),
 
   data: {
     /** mirror: this window's localStorage copy, used only if the data file doesn't exist yet. */
